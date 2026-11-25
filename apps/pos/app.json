@@ -1,0 +1,64 @@
+{
+  "expo": {
+    "name": "Retail POS",
+    "slug": "retail-pos",
+    "scheme": "retailpos",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "platforms": [
+      "android",
+      "web"
+    ],
+    "android": {
+      "package": "pk.yourstechhub.retailpos",
+      "adaptiveIcon": {
+        "backgroundColor": "#E6F4FE",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "permissions": [
+        "CAMERA"
+      ],
+      "predictiveBackGestureEnabled": false
+    },
+    "plugins": [
+      [
+        "expo-router",
+        {
+          "asyncRoutes": { "web": false }
+        }
+      ],
+      "expo-sqlite",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Barcode scan karne ke liye camera chahiye."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Item ki photo chunne ke liye gallery chahiye.",
+          "cameraPermission": "Item ki photo kheenchne ke liye camera chahiye."
+        }
+      ],
+      "./plugins/withRawbtQuery.js"
+    ],
+    "experiments": {
+      "typedRoutes": true
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "single"
+    },
+    "owner": "yourstechhubs-team",
+    "extra": {
+      "eas": {
+        "projectId": "f318cb5c-987d-44b8-9367-768dc1a0665f"
+      }
+    }
+  }
+}

@@ -1,0 +1,674 @@
+// Retail POS — database schema (PostgreSQL), first draft.
+//
+// Conventions
+//  * Money is an Int in PAISA (1 Rs = 100 paisa). Never floats.
+//    Int is a 32-bit column (max ≈ Rs 21 million per single amount) — fine for
+//    bills, payments and ledger rows. Totals/balances are SUM()ed in queries.
+//  * Quantities are Decimal(12,3) so loose items (kg, metre) work.
+//  * Every id is a UUID string so offline devices can create rows without a
+//    server round-trip (client may supply the id; the default is for server writes).
+//  * Every business table carries branchId so multi-branch is a switch, not a rewrite.
+//  * Stock is NEVER stored as a running number: it is SUM(StockMovement.quantity).
+//  * Customer / supplier balances are SUM of their ledger entries.
+//  * syncedAt / deviceId support offline-first sync (see README).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ───────────────────────── Enums ─────────────────────────
+
+enum Role {
+  OWNER
+  MANAGER
+  CASHIER
+}
+
+enum Unit {
+  PIECE
+  KG
+  GRAM
+  LITRE
+  METRE
+  DOZEN
+  PACK
+  CARTON
+}
+
+enum LimitPeriod {
+  PER_ORDER
+  PER_DAY
+}
+
+enum StockMovementType {
+  OPENING
+  PURCHASE
+  PURCHASE_RETURN
+  SALE
+  SALE_RETURN
+  ADJUSTMENT // damage, expiry, count correction
+  TRANSFER_IN
+  TRANSFER_OUT
+}
+
+enum SaleStatus {
+  HELD // hold bill, not yet completed
+  COMPLETED
+  VOID
+}
+
+enum PaymentMethod {
+  CASH
+  CARD
+  JAZZCASH
+  EASYPAISA
+  BANK_TRANSFER
+  CREDIT // udhaar: goes to the customer ledger
+}
+
+enum DiscountType {
+  PERCENT
+  FIXED
+}
+
+enum DiscountScope {
+  PRODUCT
+  CATEGORY
+  BRAND
+  BILL
+  CUSTOMER_GROUP
+}
+
+enum LedgerEntryType {
+  SALE_CREDIT // customer took goods on udhaar / we bought on credit
+  PAYMENT // "Paisay Lo" (customer paid us) / we paid supplier
+  RETURN_CREDIT // credit note for a return
+  ADJUSTMENT
+}
+
+enum LoyaltyTxType {
+  EARN
+  REDEEM
+  REVERSAL // points taken back on a return
+  ADJUSTMENT
+}
+
+/// How the shop owner wants loyalty measured (set from the web admin).
+enum LoyaltyMode {
+  PER_BILL // each bill must reach the minimum on its own
+  MONTHLY // customer's calendar-month total must reach the minimum
+}
+
+enum CashDirection {
+  IN
+  OUT
+}
+
+// ───────────────────────── Org / users ─────────────────────────
+
+model Branch {
+  id        String   @id @default(uuid())
+  name      String
+  address   String?
+  phone     String?
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  users           User[]
+  products        Product[]
+  priceChanges    PriceChange[]
+  stockMovements  StockMovement[]
+  sales           Sale[]
+  purchases       Purchase[]
+  cashEntries     CashEntry[]
+  shiftClosings   ShiftClosing[]
+}
+
+model User {
+  id           String   @id @default(uuid())
+  branchId     String
+  name         String
+  phone        String?
+  email        String?  @unique
+  passwordHash String
+  role         Role
+  /// Max % discount this user may give without owner approval (cashiers).
+  maxDiscountPercent Decimal? @db.Decimal(5, 2)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+
+  branch        Branch         @relation(fields: [branchId], references: [id])
+  sales         Sale[]
+  stockMovements StockMovement[]
+  shiftClosings ShiftClosing[]
+  auditLogs     AuditLog[]
+  priceChanges  PriceChange[]
+
+  @@index([branchId])
+}
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  userId    String?
+  action    String // e.g. SALE_VOID, DISCOUNT_OVERRIDE, PRICE_CHANGE
+  entity    String
+  entityId  String?
+  meta      Json?
+  createdAt DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id])
+
+  @@index([entity, entityId])
+  @@index([userId, createdAt])
+}
+
+// ───────────────────────── Catalogue ─────────────────────────
+
+model Category {
+  id       String  @id @default(uuid())
+  name     String
+  parentId String?
+  isActive Boolean @default(true)
+
+  parent    Category?  @relation("CategoryTree", fields: [parentId], references: [id])
+  children  Category[] @relation("CategoryTree")
+  products  Product[]
+  discounts Discount[]
+
+  @@index([parentId])
+}
+
+model Brand {
+  id   String @id @default(uuid())
+  name String @unique
+
+  products  Product[]
+  discounts Discount[]
+}
+
+model Product {
+  id         String  @id @default(uuid())
+  branchId   String
+  name       String
+  nameUrdu   String?
+  barcode    String?
+  sku        String?
+  categoryId String?
+  brandId    String?
+  unit       Unit    @default(PIECE)
+  /// Allows fractional quantities (kg, metre).
+  allowFractionalQty Boolean @default(false)
+  /// Current purchase price, paisa. Sales snapshot this value.
+  costPrice  Int
+  /// Current retail selling price, paisa.
+  salePrice  Int
+  /// Optional wholesale price, paisa.
+  wholesalePrice Int?
+  reorderLevel   Decimal? @db.Decimal(12, 3)
+  /// Most one customer may buy of this item, per bill or per day. Null = no limit.
+  purchaseLimitQty    Decimal?     @db.Decimal(12, 3)
+  purchaseLimitPeriod LimitPeriod?
+  imageUrl   String?
+  isActive   Boolean @default(true)
+  /// Show in the customer ordering app.
+  visibleInApp Boolean @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  branch   Branch    @relation(fields: [branchId], references: [id])
+  category Category? @relation(fields: [categoryId], references: [id])
+  brand    Brand?    @relation(fields: [brandId], references: [id])
+
+  variants        ProductVariant[]
+  stockMovements  StockMovement[]
+  saleItems       SaleItem[]
+  saleReturnItems SaleReturnItem[]
+  purchaseItems   PurchaseItem[]
+  discounts       Discount[]
+  priceChanges    PriceChange[]
+
+  /// Barcode and SKU are unique within a branch, not across the whole system.
+  @@unique([branchId, barcode])
+  @@unique([branchId, sku])
+  @@index([categoryId])
+  @@index([brandId])
+  @@index([name])
+}
+
+/// Every change to a product's purchase or selling price. Past bills keep their own snapshot.
+model PriceChange {
+  id           String   @id @default(uuid())
+  branchId     String
+  productId    String
+  oldCostPrice Int
+  newCostPrice Int
+  oldSalePrice Int
+  newSalePrice Int
+  changedById  String
+  createdAt    DateTime @default(now())
+
+  branch    Branch  @relation(fields: [branchId], references: [id])
+  product   Product @relation(fields: [productId], references: [id])
+  changedBy User    @relation(fields: [changedById], references: [id])
+
+  @@index([productId, createdAt])
+}
+
+/// Size / colour / pack-size variants. Optional: simple products have none.
+model ProductVariant {
+  id        String  @id @default(uuid())
+  productId String
+  name      String // e.g. "Large / Red", "Carton of 12"
+  barcode   String? @unique
+  sku       String? @unique
+  costPrice Int
+  salePrice Int
+  isActive  Boolean @default(true)
+
+  product         Product          @relation(fields: [productId], references: [id], onDelete: Cascade)
+  stockMovements  StockMovement[]
+  saleItems       SaleItem[]
+  saleReturnItems SaleReturnItem[]
+  purchaseItems   PurchaseItem[]
+
+  @@index([productId])
+}
+
+// ───────────────────────── Stock ─────────────────────────
+
+/// Single source of truth for stock. "Kitna aya, kitna gaya" = rows here.
+/// quantity is SIGNED: + in, − out. On-hand = SUM(quantity).
+model StockMovement {
+  id        String            @id @default(uuid())
+  branchId  String
+  productId String
+  variantId String?
+  type      StockMovementType
+  quantity  Decimal           @db.Decimal(12, 3)
+  /// Unit cost at the time (paisa) — for purchases / valuation.
+  unitCost  Int?
+  /// What caused it, e.g. refType "Sale", refId = sale.id
+  refType   String?
+  refId     String?
+  note      String?
+  createdById String?
+  createdAt DateTime @default(now())
+  deviceId  String?
+  syncedAt  DateTime?
+
+  branch    Branch          @relation(fields: [branchId], references: [id])
+  product   Product         @relation(fields: [productId], references: [id])
+  variant   ProductVariant? @relation(fields: [variantId], references: [id])
+  createdBy User?           @relation(fields: [createdById], references: [id])
+
+  @@index([branchId, productId])
+  @@index([refType, refId])
+  @@index([createdAt])
+}
+
+// ───────────────────────── Suppliers & purchasing ─────────────────────────
+
+model Supplier {
+  id       String  @id @default(uuid())
+  name     String
+  phone    String?
+  address  String?
+  isActive Boolean @default(true)
+  createdAt DateTime @default(now())
+
+  purchases Purchase[]
+  ledger    SupplierLedgerEntry[]
+}
+
+model Purchase {
+  id         String   @id @default(uuid())
+  branchId   String
+  supplierId String
+  invoiceNo  String?
+  /// Total payable to supplier, paisa.
+  total      Int
+  /// Paid at purchase time, paisa. Remainder goes to the supplier ledger.
+  paidAmount Int      @default(0)
+  note       String?
+  isReturn   Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  deviceId   String?
+  syncedAt   DateTime?
+
+  branch   Branch         @relation(fields: [branchId], references: [id])
+  supplier Supplier       @relation(fields: [supplierId], references: [id])
+  items    PurchaseItem[]
+
+  @@index([supplierId])
+  @@index([branchId, createdAt])
+}
+
+model PurchaseItem {
+  id         String   @id @default(uuid())
+  purchaseId String
+  productId  String
+  variantId  String?
+  quantity   Decimal  @db.Decimal(12, 3)
+  unitCost   Int
+  lineTotal  Int
+  batchNo    String?
+  expiryDate DateTime?
+
+  purchase Purchase        @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+  product  Product         @relation(fields: [productId], references: [id])
+  variant  ProductVariant? @relation(fields: [variantId], references: [id])
+
+  @@index([purchaseId])
+}
+
+/// "Mujhe Dena Hai": amount > 0 means we owe the supplier more.
+model SupplierLedgerEntry {
+  id         String          @id @default(uuid())
+  supplierId String
+  type       LedgerEntryType
+  /// Signed paisa. + we owe more, − we paid / got a credit.
+  amount     Int
+  refType    String?
+  refId      String?
+  note       String?
+  createdAt  DateTime        @default(now())
+
+  supplier Supplier @relation(fields: [supplierId], references: [id])
+
+  @@index([supplierId, createdAt])
+}
+
+// ───────────────────────── Customers & udhaar ─────────────────────────
+
+model CustomerGroup {
+  id       String  @id @default(uuid())
+  name     String // e.g. Retail, Wholesale
+  discountPercent Decimal? @db.Decimal(5, 2)
+
+  customers Customer[]
+}
+
+model Customer {
+  id        String   @id @default(uuid())
+  name      String
+  phone     String?  @unique
+  address   String?
+  groupId   String?
+  /// Max udhaar allowed, paisa. Null = no udhaar allowed.
+  creditLimit Int?
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  group   CustomerGroup? @relation(fields: [groupId], references: [id])
+  sales   Sale[]
+  ledger  CustomerLedgerEntry[]
+  loyalty LoyaltyTransaction[]
+
+  @@index([name])
+}
+
+/// "Mujhe Lena Hai": amount > 0 means the customer owes us more.
+/// Balance = SUM(amount). "Paisay Lo" = PAYMENT with a negative amount.
+model CustomerLedgerEntry {
+  id         String          @id @default(uuid())
+  customerId String
+  type       LedgerEntryType
+  /// Signed paisa. + customer owes more, − customer paid / credit note.
+  amount     Int
+  refType    String?
+  refId      String?
+  note       String?
+  createdAt  DateTime        @default(now())
+  deviceId   String?
+  syncedAt   DateTime?
+
+  customer Customer @relation(fields: [customerId], references: [id])
+
+  @@index([customerId, createdAt])
+}
+
+// ───────────────────────── Sales ─────────────────────────
+
+model Sale {
+  id         String     @id @default(uuid())
+  branchId   String
+  invoiceNo  String
+  customerId String?
+  cashierId  String
+  status     SaleStatus @default(COMPLETED)
+
+  /// Sum of line grosses, before any discount (paisa).
+  subtotal          Int
+  itemDiscountTotal Int @default(0)
+  /// Bill-level discount as entered (percent OR fixed) and the resulting amount.
+  billDiscountType   DiscountType?
+  billDiscountValue  Decimal?      @db.Decimal(12, 2)
+  billDiscountAmount Int           @default(0)
+  loyaltyRedeemedPoints Int @default(0)
+  loyaltyRedeemedAmount Int @default(0)
+  /// Amount actually payable.
+  netTotal   Int
+  /// Snapshot of purchase cost, for profit reports.
+  costTotal  Int
+  loyaltyEarnedPoints Int @default(0)
+  note       String?
+
+  createdAt  DateTime   @default(now())
+  deviceId   String?
+  syncedAt   DateTime?
+
+  branch   Branch    @relation(fields: [branchId], references: [id])
+  customer Customer? @relation(fields: [customerId], references: [id])
+  cashier  User      @relation(fields: [cashierId], references: [id])
+
+  items    SaleItem[]
+  payments Payment[]
+  returns  SaleReturn[]
+  loyaltyTransactions LoyaltyTransaction[]
+
+  @@unique([branchId, invoiceNo])
+  @@index([customerId])
+  @@index([branchId, createdAt])
+  @@index([cashierId, createdAt])
+}
+
+model SaleItem {
+  id        String  @id @default(uuid())
+  saleId    String
+  productId String
+  variantId String?
+  /// Snapshots, so history survives later edits to the product.
+  name      String
+  quantity  Decimal @db.Decimal(12, 3)
+  unitPrice Int
+  costPrice Int
+  discountType   DiscountType?
+  discountValue  Decimal?      @db.Decimal(12, 2)
+  discountAmount Int           @default(0)
+  /// gross − discountAmount
+  lineTotal Int
+
+  sale    Sale            @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  product Product         @relation(fields: [productId], references: [id])
+  variant ProductVariant? @relation(fields: [variantId], references: [id])
+  returnItems SaleReturnItem[]
+
+  @@index([saleId])
+  @@index([productId])
+}
+
+model Payment {
+  id        String        @id @default(uuid())
+  saleId    String
+  method    PaymentMethod
+  amount    Int
+  reference String? // transaction id, card last-4 etc.
+  createdAt DateTime      @default(now())
+
+  sale Sale @relation(fields: [saleId], references: [id], onDelete: Cascade)
+
+  @@index([saleId])
+}
+
+model SaleReturn {
+  id           String        @id @default(uuid())
+  saleId       String
+  reason       String
+  refundMethod PaymentMethod
+  /// Refunded amount, paisa.
+  total        Int
+  createdById  String?
+  createdAt    DateTime      @default(now())
+  deviceId     String?
+  syncedAt     DateTime?
+
+  sale  Sale             @relation(fields: [saleId], references: [id])
+  items SaleReturnItem[]
+
+  @@index([saleId])
+  @@index([createdAt])
+}
+
+model SaleReturnItem {
+  id           String  @id @default(uuid())
+  returnId     String
+  saleItemId   String
+  productId    String
+  variantId    String?
+  quantity     Decimal @db.Decimal(12, 3)
+  refundAmount Int
+  /// Put the item back into stock? (false for damaged goods)
+  restock      Boolean @default(true)
+
+  saleReturn SaleReturn      @relation(fields: [returnId], references: [id], onDelete: Cascade)
+  saleItem   SaleItem        @relation(fields: [saleItemId], references: [id])
+  product    Product         @relation(fields: [productId], references: [id])
+  variant    ProductVariant? @relation(fields: [variantId], references: [id])
+
+  @@index([returnId])
+}
+
+// ───────────────────────── Discounts & loyalty ─────────────────────────
+
+/// Configurable offers. Percent OR fixed — set exactly one of percentValue / fixedAmount
+/// (enforced in application code + core tests).
+model Discount {
+  id    String        @id @default(uuid())
+  name  String
+  scope DiscountScope
+  type  DiscountType
+
+  productId  String?
+  categoryId String?
+  brandId    String?
+  customerGroupId String?
+
+  /// 0–100, when type = PERCENT.
+  percentValue Decimal? @db.Decimal(5, 2)
+  /// Paisa, when type = FIXED.
+  fixedAmount  Int?
+  /// Slab pricing: applies from this quantity (e.g. buy 10+).
+  minQuantity  Decimal? @db.Decimal(12, 3)
+  /// Bill-level offers: applies from this bill amount (paisa).
+  minBillAmount Int?
+
+  startsAt  DateTime?
+  endsAt    DateTime?
+  isActive  Boolean   @default(true)
+  /// Show a "10% OFF" badge in the customer app.
+  showInApp Boolean   @default(true)
+  createdAt DateTime  @default(now())
+
+  product  Product?  @relation(fields: [productId], references: [id])
+  category Category? @relation(fields: [categoryId], references: [id])
+  brand    Brand?    @relation(fields: [brandId], references: [id])
+
+  @@index([scope, isActive])
+  @@index([productId])
+}
+
+/// One row per shop. Defaults: bills of Rs 10,000+ earn 1 point per Rs 100; 1 point = Rs 1.
+model LoyaltySetting {
+  id                  String  @id @default(uuid())
+  enabled             Boolean @default(true)
+  /// Owner-selectable in the web admin: per bill, or monthly total.
+  mode                LoyaltyMode @default(PER_BILL)
+  /// Minutes ahead of UTC for the shop's calendar month (Pakistan = 300).
+  periodUtcOffsetMinutes Int  @default(300)
+  /// Paisa. Per bill (PER_BILL) or per month total (MONTHLY). Default 1,000,000 = Rs 10,000.
+  minBillAmount       Int     @default(1000000)
+  /// Paisa of spend per "unit". Default 10,000 = Rs 100.
+  unitAmount          Int     @default(10000)
+  pointsPerUnit       Int     @default(1)
+  /// Paisa value of one point when redeemed. Default 100 = Rs 1.
+  redeemValuePerPoint Int     @default(100)
+  updatedAt           DateTime @updatedAt
+}
+
+/// Points balance = SUM(points). EARN +, REDEEM −, REVERSAL −.
+model LoyaltyTransaction {
+  id         String        @id @default(uuid())
+  customerId String
+  saleId     String?
+  type       LoyaltyTxType
+  /// Signed.
+  points     Int
+  note       String?
+  createdAt  DateTime      @default(now())
+  deviceId   String?
+  syncedAt   DateTime?
+
+  customer Customer @relation(fields: [customerId], references: [id])
+  sale     Sale?    @relation(fields: [saleId], references: [id])
+
+  @@index([customerId, createdAt])
+}
+
+// ───────────────────────── Cash book & closing ─────────────────────────
+
+/// Cash in / cash out (expenses, customer payments, manual entries).
+model CashEntry {
+  id          String        @id @default(uuid())
+  branchId    String
+  direction   CashDirection
+  amount      Int // always positive; direction gives the sign
+  /// SALE, CUSTOMER_PAYMENT, SUPPLIER_PAYMENT, EXPENSE, MANUAL ...
+  category    String
+  note        String?
+  refType     String?
+  refId       String?
+  createdById String?
+  createdAt   DateTime      @default(now())
+  deviceId    String?
+  syncedAt    DateTime?
+
+  branch Branch @relation(fields: [branchId], references: [id])
+
+  @@index([branchId, createdAt])
+}
+
+model ShiftClosing {
+  id           String    @id @default(uuid())
+  branchId     String
+  cashierId    String
+  openedAt     DateTime
+  closedAt     DateTime?
+  openingCash  Int
+  expectedCash Int?
+  countedCash  Int?
+  /// countedCash − expectedCash: negative = cash short, positive = cash over.
+  difference   Int?
+  note         String?
+
+  branch  Branch @relation(fields: [branchId], references: [id])
+  cashier User   @relation(fields: [cashierId], references: [id])
+
+  @@index([branchId, openedAt])
+}
+
+// Phase 2 (not in this draft): customer-app Orders, delivery/riders, FBR invoice log.

@@ -1,0 +1,59 @@
+import { useState } from 'react';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from 'react-native';
+import { Button, Field, Ionicons, Message } from '../components/ui';
+import { useApp } from '../lib/app-state';
+import { useLang } from '../lib/i18n';
+import { errorCode, say } from '../lib/messages';
+import { colors, fonts, radius, space } from '../theme';
+
+export default function Login() {
+  const app = useApp();
+  const { lang, t } = useLang();
+  const [identifier, setIdentifier] = useState('');
+  const [password, setPassword] = useState('');
+  const [server, setServer] = useState(app.core.apiUrl);
+  const [showServer, setShowServer] = useState(false);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  async function submit() {
+    setError('');
+    setBusy(true);
+    try {
+      if (showServer && server.trim() !== app.core.apiUrl) {
+        await app.setApiUrl(server);
+        setError(t('login.serverChanged'));
+        return;
+      }
+      await app.login(identifier, password);
+    } catch (e) {
+      setError(say(errorCode(e), lang));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.green }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <ScrollView contentContainerStyle={{ flexGrow: 1 }} keyboardShouldPersistTaps="handled">
+        <View style={{ paddingTop: 72, paddingBottom: 40, paddingHorizontal: space.xl }}>
+          <View style={{ width: 56, height: 56, borderRadius: radius.md, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center', marginBottom: space.lg }}>
+            <Ionicons name="storefront" size={30} color={colors.primaryText} />
+          </View>
+          <Text style={{ color: colors.onGreen, fontSize: 30, fontWeight: '800', fontFamily: fonts.extrabold }}>{t('login.appName')}</Text>
+          <Text style={{ color: colors.onGreenMuted, fontSize: 16, marginTop: 4 }}>{t('login.tagline')}</Text>
+        </View>
+        <View style={{ flex: 1, backgroundColor: colors.bg, borderTopLeftRadius: 28, borderTopRightRadius: 28, padding: space.xl, paddingTop: space.xxl }}>
+          <Field label={t('login.identifier')} value={identifier} onChangeText={setIdentifier} autoCapitalize="none" autoCorrect={false} keyboardType="email-address" />
+          <Field label={t('login.password')} value={password} onChangeText={setPassword} secureTextEntry autoCapitalize="none" onSubmitEditing={submit} />
+          {showServer ? <Field label={t('login.serverAddress')} value={server} onChangeText={setServer} autoCapitalize="none" autoCorrect={false} keyboardType="url" /> : null}
+          {error ? <Message tone="danger" text={error} /> : null}
+          <Button title={busy ? t('common.wait') : t('login.loginButton')} onPress={submit} disabled={busy} />
+          <Pressable onPress={() => setShowServer((v) => !v)} style={{ alignSelf: 'center', padding: space.lg }}>
+            <Text style={{ color: colors.muted, fontSize: 14 }}>{showServer ? t('login.hideServer') : t('login.showServer')}</Text>
+          </Pressable>
+        </View>
+      </ScrollView>
+    </KeyboardAvoidingView>
+  );
+}

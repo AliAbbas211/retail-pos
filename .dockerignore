@@ -1,0 +1,10 @@
+**/node_modules
+**/.git
+.git
+docs
+**/test
+**/*.md
+**/*.log
+.env
+.env.*
+apps/api/vitest.config.ts

@@ -1,0 +1,221 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
+import { AppState } from 'react-native';
+import {
+  Cashbook,
+  Catalog,
+  Customers,
+  DirectSale,
+  Purchasing,
+  Reports,
+  Returns,
+  HttpTransport,
+  LocalCache,
+  LocalShop,
+  MemoryStore,
+  Outbox,
+  SyncClient,
+  type KeyValueStore,
+  type SyncReport,
+} from '@retail-pos/sync-client';
+import {
+  DEFAULT_SHOP_PROFILE,
+  Session,
+  cartReducer,
+  emptyCart,
+  loadShopProfile,
+  saveShopProfile,
+  type CartAction,
+  type CartState,
+  type ReceiptData,
+  type ShopProfile,
+} from '@retail-pos/pos-kit';
+import { phoneStore } from './storage';
+
+export const DEFAULT_API_URL = process.env.EXPO_PUBLIC_API_URL ?? 'https://plum-gerbil-413001.hostingersite.com/api';
+const SYNC_EVERY_MS = 60_000;
+
+export interface Core {
+  store: KeyValueStore;
+  apiUrl: string;
+  session: Session;
+  outbox: Outbox;
+  cache: LocalCache;
+  shop: LocalShop;
+  client: SyncClient;
+  catalog: Catalog;
+  returns: Returns;
+  reports: Reports;
+  cashbook: Cashbook;
+  purchasing: Purchasing;
+  customers: Customers;
+  directSale: DirectSale;
+  profile: ShopProfile;
+}
+
+const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+
+async function createCore(store: KeyValueStore): Promise<Core> {
+  const apiUrl = (await store.get('api-url')) || DEFAULT_API_URL;
+  const [session, outbox, cache, profile] = await Promise.all([
+    Session.load(store, { baseUrl: apiUrl, timeoutMs: 20_000 }),
+    Outbox.load(store),
+    LocalCache.load(store),
+    loadShopProfile(store),
+  ]);
+  const transport = new HttpTransport({ baseUrl: apiUrl, getToken: () => session.token(), timeoutMs: 30_000 });
+  return {
+    store,
+    apiUrl,
+    session,
+    outbox,
+    cache,
+    profile,
+    shop: new LocalShop(cache, outbox, { newId, now: () => new Date() }),
+    client: new SyncClient(transport, outbox, cache),
+    catalog: new Catalog(transport, cache),
+    returns: new Returns(transport),
+    reports: new Reports(transport),
+    cashbook: new Cashbook(transport),
+    purchasing: new Purchasing(transport),
+    customers: new Customers(transport),
+    directSale: new DirectSale(transport, cache, { newId, now: () => new Date() }),
+  };
+}
+
+interface AppValue {
+  core: Core;
+  /** Changes whenever something on the phone changed, so screens read the numbers again. */
+  tick: number;
+  refresh(): void;
+  signedIn: boolean;
+  cart: CartState;
+  dispatch(action: CartAction): void;
+  syncing: boolean;
+  lastReport: SyncReport | undefined;
+  /** `manual`: a person pressed the button, so retry everything now. */
+  syncNow(manual?: boolean): Promise<SyncReport | undefined>;
+  login(identifier: string, password: string): Promise<void>;
+  logout(): Promise<void>;
+  setApiUrl(url: string): Promise<void>;
+  saveProfile(profile: ShopProfile): Promise<void>;
+  receipt: ReceiptData | undefined;
+  setReceipt(r: ReceiptData | undefined): void;
+}
+
+const Ctx = createContext<AppValue | undefined>(undefined);
+
+export function useApp(): AppValue {
+  const v = useContext(Ctx);
+  if (!v) throw new Error('useApp must be used inside AppProvider');
+  return v;
+}
+
+export function AppProvider({ children, fallback }: { children: ReactNode; fallback: ReactNode }) {
+  const [core, setCore] = useState<Core>();
+  const [tick, bump] = useReducer((n: number) => n + 1, 0);
+  const [cart, dispatch] = useReducer(cartReducer, emptyCart);
+  const [syncing, setSyncing] = useState(false);
+  const [lastReport, setLastReport] = useState<SyncReport>();
+  const [receipt, setReceipt] = useState<ReceiptData>();
+  const coreRef = useRef<Core | undefined>(undefined);
+  coreRef.current = core;
+
+  useEffect(() => {
+    let cancelled = false;
+    // If the real store (SQLite on Android, localStorage in a browser preview)
+    // fails to even initialize — e.g. storage access is blocked in a sandboxed
+    // preview iframe — fall back to an in-memory store so the app still boots
+    // to a usable (signed-out) screen instead of hanging on the loading spinner.
+    createCore(phoneStore)
+      .catch(() => createCore(new MemoryStore()))
+      .then((c) => {
+        if (!cancelled) setCore(c);
+      })
+      .catch((err: unknown) => {
+        // eslint-disable-next-line no-console
+        console.error('Failed to initialize app core', err);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const signedIn = !!core?.session.token();
+
+  const syncNow = useCallback(async (manual = false) => {
+    const c = coreRef.current;
+    if (!c || !c.session.token()) return undefined;
+    setSyncing(true);
+    try {
+      const report = await c.client.sync({ force: manual });
+      if (report.status === 'AUTH_REQUIRED') await c.session.expired();
+      setLastReport(report);
+      return report;
+    } finally {
+      setSyncing(false);
+      bump();
+    }
+  }, []);
+
+  // Sync when signed in, every minute, and whenever the app comes back to the front.
+  useEffect(() => {
+    if (!signedIn) return;
+    void syncNow();
+    const timer = setInterval(() => void syncNow(), SYNC_EVERY_MS);
+    const sub = AppState.addEventListener('change', (s) => {
+      if (s === 'active') void syncNow();
+    });
+    return () => {
+      clearInterval(timer);
+      sub.remove();
+    };
+  }, [signedIn, syncNow]);
+
+  const value = useMemo<AppValue | undefined>(() => {
+    if (!core) return undefined;
+    return {
+      core,
+      tick,
+      refresh: bump,
+      signedIn,
+      cart,
+      dispatch,
+      syncing,
+      lastReport,
+      syncNow,
+      receipt,
+      setReceipt,
+      async login(identifier, password) {
+        const previous = await core.store.get('branch');
+        const user = await core.session.login(identifier, password);
+        if (previous && previous !== user.branchId) {
+          // Another shop's phone data must never be mixed in: refuse while bills are waiting, otherwise start fresh.
+          if (core.outbox.pending().length > 0) {
+            await core.session.logout();
+            throw new Error('BRANCH_MISMATCH');
+          }
+          await core.cache.resetCursor();
+        }
+        await core.store.set('branch', user.branchId);
+        dispatch({ type: 'clear' });
+        bump();
+      },
+      async logout() {
+        await core.session.logout();
+        dispatch({ type: 'clear' });
+        bump();
+      },
+      async setApiUrl(url) {
+        await core.store.set('api-url', url.trim().replace(/\/+$/, ''));
+        setCore(await createCore(core.store));
+      },
+      async saveProfile(profile) {
+        await saveShopProfile(core.store, profile);
+        setCore({ ...core, profile: { ...DEFAULT_SHOP_PROFILE, ...profile } });
+      },
+    };
+  }, [core, tick, signedIn, cart, syncing, lastReport, syncNow, receipt]);
+
+  if (!value) return <>{fallback}</>;
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}

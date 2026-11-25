@@ -1,0 +1,16 @@
+# Send every request to index.php (Apache / LiteSpeed on Hostinger).
+RewriteEngine On
+
+# Apache often hides the Authorization header from PHP; hand it over.
+RewriteCond %{HTTP:Authorization} .
+RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteRule ^ index.php [L]
+
+# Never serve config or SQL if this folder is uploaded as it is.
+<FilesMatch "^(config\.php|.*\.sql|.*\.md)$">
+  Require all denied
+</FilesMatch>
+Options -Indexes
