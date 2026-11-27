@@ -53,12 +53,6 @@
     "web": {
       "bundler": "metro",
       "output": "single"
-    },
-    "owner": "yourstechhubs-team",
-    "extra": {
-      "eas": {
-        "projectId": "f318cb5c-987d-44b8-9367-768dc1a0665f"
-      }
     }
   }
 }
