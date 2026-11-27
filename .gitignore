@@ -8,3 +8,6 @@ coverage/
 
 # old packaged zips, not needed in repo
 *.zip
+
+# phpunit runtime cache
+.phpunit.cache/
