@@ -77,7 +77,7 @@ describe('buildReceipt', () => {
 
   it('copies address, phone and footer from the shop profile and leaves out what is empty', async () => {
     const sold = await shop.sell({ items: [{ productId: 'b', quantity: 1 }], payments: [{ method: 'CASH', amount: 600 }] });
-    const r = buildReceipt({ profile: { shopName: 'S', address: 'Gulshan', phone: '', footer: 'Shukriya' }, cashier: 'x', clientId: 'k', soldAt: '', quote: sold.quote, payments: [], credit: 0 });
+    const r = buildReceipt({ profile: { shopName: 'S', address: 'Gulshan', phone: '', footer: 'Shukriya', paperWidth: 32 }, cashier: 'x', clientId: 'k', soldAt: '', quote: sold.quote, payments: [], credit: 0 });
     expect(r).toMatchObject({ address: 'Gulshan', footer: 'Shukriya' });
     expect(r).not.toHaveProperty('phone');
     expect(r).not.toHaveProperty('customerName');
@@ -88,22 +88,36 @@ describe('shop profile', () => {
   it('has a default so the first receipt is never blank', async () => {
     expect((await loadShopProfile(store)).shopName.length).toBeGreaterThan(0);
   });
+  it('defaults the receipt paper width to 32 (58mm), the commonest thermal printer', async () => {
+    expect((await loadShopProfile(store)).paperWidth).toBe(32);
+    expect(DEFAULT_SHOP_PROFILE.paperWidth).toBe(32);
+  });
   it('is saved and loaded; a damaged file gives the default', async () => {
-    await saveShopProfile(store, { shopName: 'Madina', address: 'G7', phone: '0300', footer: 'Thanks' });
-    expect(await loadShopProfile(store)).toEqual({ shopName: 'Madina', address: 'G7', phone: '0300', footer: 'Thanks' });
+    await saveShopProfile(store, { shopName: 'Madina', address: 'G7', phone: '0300', footer: 'Thanks', paperWidth: 48 });
+    expect(await loadShopProfile(store)).toEqual({ shopName: 'Madina', address: 'G7', phone: '0300', footer: 'Thanks', paperWidth: 48 });
     await store.set('shop-profile', '{{{');
     expect(await loadShopProfile(store)).toEqual(DEFAULT_SHOP_PROFILE);
   });
   it('trims, and falls back to the default name when the name is left empty', async () => {
-    await saveShopProfile(store, { shopName: '   ', address: ' G7 ', phone: '', footer: '' });
+    await saveShopProfile(store, { shopName: '   ', address: ' G7 ', phone: '', footer: '', paperWidth: 32 });
     const p = await loadShopProfile(store);
     expect(p.shopName).toBe(DEFAULT_SHOP_PROFILE.shopName);
     expect(p.address).toBe('G7');
   });
+  it('falls back to 32 for a paper width that is not one of the known sizes', async () => {
+    await saveShopProfile(store, { shopName: 'X', address: '', phone: '', footer: '', paperWidth: 999 as never });
+    expect((await loadShopProfile(store)).paperWidth).toBe(32);
+    await store.set('shop-profile', JSON.stringify({ shopName: 'X' }));
+    expect((await loadShopProfile(store)).paperWidth).toBe(32);
+  });
+  it('accepts 42 and 48 (80mm printers) as well as 32', async () => {
+    await saveShopProfile(store, { shopName: 'X', address: '', phone: '', footer: '', paperWidth: 42 });
+    expect((await loadShopProfile(store)).paperWidth).toBe(42);
+  });
 });
 
 describe('buildReceipt tendered cash', () => {
-  const profile = { shopName: 'Shop', address: '', phone: '', footer: '' };
+  const profile = { shopName: 'Shop', address: '', phone: '', footer: '', paperWidth: 32 as const };
   const quote = { lines: [{ name: 'Tea', quantity: 1, unitPrice: 15000, net: 15000 }], subtotal: 15000, netTotal: 15000 } as never;
   it('carries the cash handed over and the change onto the receipt', () => {
     const r = buildReceipt({ profile, cashier: 'A', clientId: 'c1', soldAt: '2026-11-11T10:00:00Z', quote, payments: [{ method: 'CASH', amount: 15000 }], credit: 0, tendered: 50000, change: 35000 });

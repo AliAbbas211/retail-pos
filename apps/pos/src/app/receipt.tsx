@@ -11,13 +11,13 @@ import { useApp } from '../lib/app-state';
 import { fill, useLang } from '../lib/i18n';
 import { colors, fonts, radius, space, type } from '../theme';
 
-const WIDTH = 32;
-
 export default function Receipt() {
-  const { receipt, setReceipt } = useApp();
+  const { core, receipt, setReceipt } = useApp();
   const { t } = useLang();
   const [note, setNote] = useState('');
-  const lines = receipt ? renderReceipt(receipt, { width: WIDTH }) : [];
+  const [noteTone, setNoteTone] = useState<'warn' | 'danger'>('danger');
+  const width = core.profile.paperWidth;
+  const lines = receipt ? renderReceipt(receipt, { width }) : [];
   const net = receipt ? receipt.netTotal : 0;
 
   const html = `<html><body style="margin:0"><pre style="font-family:monospace;font-size:13px;line-height:1.25">${toAscii(lines.join('\n')).replace(/&/g, '&amp;').replace(/</g, '&lt;')}</pre></body></html>`;
@@ -29,23 +29,31 @@ export default function Receipt() {
    * falls back to Android's ordinary print dialog (works with any printer the phone already knows, Bluetooth or not).
    */
   async function print() {
+    let rawbtAvailable = false;
     try {
       const rawbtUrl = 'rawbt:base64,' + toBase64(toEscPos(lines, { cut: true }));
-      if (await Linking.canOpenURL(rawbtUrl)) {
+      rawbtAvailable = await Linking.canOpenURL(rawbtUrl);
+      if (rawbtAvailable) {
         await Linking.openURL(rawbtUrl);
         return;
       }
     } catch {
       // Fall through to the system print dialog below.
     }
+    if (!rawbtAvailable) {
+      setNoteTone('warn');
+      setNote(t('receipt.rawbtMissing'));
+    }
     try {
       await Print.printAsync({ html, width: 226 });
     } catch (e) {
+      setNoteTone('danger');
       setNote(fill(t('receipt.printFailed'), { msg: e instanceof Error ? e.message : String(e) }));
     }
   }
 
   async function share() {
+    setNoteTone('danger');
     try {
       const file = await Print.printToFileAsync({ html, width: 226 });
       if (await Sharing.isAvailableAsync()) await Sharing.shareAsync(file.uri, { mimeType: 'application/pdf' });
@@ -56,6 +64,7 @@ export default function Receipt() {
   }
 
   async function shareWhatsApp() {
+    setNoteTone('danger');
     try {
       const text = encodeURIComponent('```\n' + lines.join('\n') + '\n```');
       const phone = receipt?.customerPhone ? whatsappNumber(receipt.customerPhone) : undefined;
@@ -87,7 +96,7 @@ export default function Receipt() {
             <Text selectable style={{ fontFamily: 'monospace', fontSize: 13, lineHeight: 18, color: '#222' }}>{lines.join('\n')}</Text>
           </View>
         </View>
-        {note ? <View style={{ padding: space.lg }}><Message tone="danger" text={note} /></View> : null}
+        {note ? <View style={{ padding: space.lg }}><Message tone={noteTone} text={note} /></View> : null}
       </ScrollView>
 
       <View style={{ padding: space.md, gap: space.sm, backgroundColor: colors.card, borderTopWidth: 1, borderTopColor: colors.line }}>

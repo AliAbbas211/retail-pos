@@ -1,10 +1,13 @@
 import { useState } from 'react';
-import { Alert, Platform, ScrollView, Text, View } from 'react-native';
+import { Alert, Linking, Platform, ScrollView, Text, View } from 'react-native';
 import { router } from 'expo-router';
+import type { PaperWidth } from '@retail-pos/pos-kit';
 import { Avatar, Button, Chip, Field, Message, Pill, Section, s } from '../../components/ui';
 import { useApp } from '../../lib/app-state';
 import { fill, useLang } from '../../lib/i18n';
 import { colors, fonts, space, type } from '../../theme';
+
+const RAWBT_PLAY_STORE = 'https://play.google.com/store/apps/details?id=ru.a402d.rawbtprinter';
 
 const ROLE: Record<string, string> = { OWNER: 'Owner', MANAGER: 'Manager', CASHIER: 'Cashier' };
 
@@ -18,6 +21,7 @@ export default function More() {
   const [address, setAddress] = useState(core.profile.address);
   const [phone, setPhone] = useState(core.profile.phone);
   const [footer, setFooter] = useState(core.profile.footer);
+  const [paperWidth, setPaperWidth] = useState<PaperWidth>(core.profile.paperWidth);
   const [saved, setSaved] = useState('');
 
   function logout() {
@@ -88,6 +92,11 @@ export default function More() {
               <Field label={t('common.address')} value={address} onChangeText={setAddress} />
               <Field label={t('common.phone')} value={phone} onChangeText={setPhone} keyboardType="phone-pad" />
               <Field label={t('more.receiptFooterLabel')} value={footer} onChangeText={setFooter} />
+              <Text style={[type.small, { marginTop: space.sm, marginBottom: 4 }]}>{t('more.paperWidthLabel')}</Text>
+              <View style={{ flexDirection: 'row', paddingBottom: space.sm }}>
+                <Chip title={t('more.paperWidth58')} active={paperWidth === 32} onPress={() => setPaperWidth(32)} />
+                <Chip title={t('more.paperWidth80')} active={paperWidth === 42 || paperWidth === 48} onPress={() => setPaperWidth(48)} />
+              </View>
               {saved ? <Message tone="ok" text={saved} /> : null}
               <Button
                 title={t('common.saveButton')}
@@ -95,10 +104,18 @@ export default function More() {
                 icon="save-outline"
                 style={{ marginBottom: space.md }}
                 onPress={async () => {
-                  await app.saveProfile({ shopName, address, phone, footer });
+                  await app.saveProfile({ shopName, address, phone, footer, paperWidth });
                   setSaved(t('common.savedDone'));
                 }}
               />
+            </View>
+          </Section>
+        ) : null}
+
+        {core.session.can('settings.manage') || user?.role !== 'CASHIER' ? (
+          <Section title={t('more.bluetoothPrinterTitle')} footer={t('more.bluetoothPrinterFooter')}>
+            <View style={{ paddingVertical: space.md }}>
+              <Button title={t('more.installRawbt')} kind="dark" icon="print-outline" onPress={() => void Linking.openURL(RAWBT_PLAY_STORE)} />
             </View>
           </Section>
         ) : null}

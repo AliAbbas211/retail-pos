@@ -147,6 +147,7 @@ export const STRINGS: Dictionary = {
   'receipt.whatsappShare': { ur: 'WhatsApp par bhejein', en: 'Send on WhatsApp' },
   'receipt.newBill': { ur: 'Naya bill', en: 'New bill' },
   'receipt.print': { ur: 'Print', en: 'Print' },
+  'receipt.rawbtMissing': { ur: 'Bluetooth printer ke liye RawBT app chahiye. Phone ka print dialog khul raha hai.', en: "Bluetooth printing needs the RawBT app. Opening the phone's print dialog instead." },
 
   // ---- edit item ----
   'editItem.barcodeHint': { ur: 'Khali chhodein to barcode hat jayega', en: 'Leave blank to remove the barcode' },
@@ -426,6 +427,12 @@ export const STRINGS: Dictionary = {
   'more.shopDetailsTitle': { ur: 'Dukaan ki details (receipt par)', en: 'Shop details (on receipt)' },
   'more.shopNameLabel': { ur: 'Dukaan ka naam', en: 'Shop name' },
   'more.receiptFooterLabel': { ur: 'Receipt ke neeche', en: 'Bottom of receipt' },
+  'more.paperWidthLabel': { ur: 'Printer ka kaghaz', en: 'Printer paper size' },
+  'more.paperWidth58': { ur: '58mm (chota)', en: '58mm (narrow)' },
+  'more.paperWidth80': { ur: '80mm (bara)', en: '80mm (wide)' },
+  'more.bluetoothPrinterTitle': { ur: 'Bluetooth Printer', en: 'Bluetooth Printer' },
+  'more.bluetoothPrinterFooter': { ur: 'Phone ki Bluetooth settings se apna thermal printer pair karein, phir RawBT app install karein — har bill usi par print ho jayega.', en: 'Pair your thermal printer in the phone’s Bluetooth settings, then install the RawBT app — every bill will print to it.' },
+  'more.installRawbt': { ur: 'RawBT install karein', en: 'Install RawBT' },
   'more.serverFooter': { ur: 'Ye address sirf support ke kehne par badlein.', en: 'Only change this address if support tells you to.' },
   'more.languageLabel': { ur: 'Zaban', en: 'Language' },
 

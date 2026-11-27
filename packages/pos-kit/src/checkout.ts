@@ -2,15 +2,26 @@ import type { Paisa } from '@retail-pos/core';
 import type { KeyValueStore, PaymentMethod, Quote } from '@retail-pos/sync-client';
 import type { ReceiptData } from './receipt';
 
+/** Receipt paper width in characters: 32 for a 58mm thermal printer, 42 or 48 for an 80mm one. */
+export type PaperWidth = 32 | 42 | 48;
+
+const PAPER_WIDTHS: readonly PaperWidth[] = [32, 42, 48];
+
+function isPaperWidth(v: unknown): v is PaperWidth {
+  return typeof v === 'number' && (PAPER_WIDTHS as readonly number[]).includes(v);
+}
+
 /** The shop's own details printed on every receipt. Kept on the phone (the server has no shop profile yet). */
 export interface ShopProfile {
   shopName: string;
   address: string;
   phone: string;
   footer: string;
+  /** Bluetooth/ESC-POS receipt width; defaults to 32 (the commonest 58mm printer) until the shop picks their printer. */
+  paperWidth: PaperWidth;
 }
 
-export const DEFAULT_SHOP_PROFILE: ShopProfile = { shopName: 'My Shop', address: '', phone: '', footer: 'Shukriya! Dobara tashreef layein.' };
+export const DEFAULT_SHOP_PROFILE: ShopProfile = { shopName: 'My Shop', address: '', phone: '', footer: 'Shukriya! Dobara tashreef layein.', paperWidth: 32 };
 
 const KEY = 'shop-profile';
 
@@ -25,6 +36,7 @@ export async function loadShopProfile(store: KeyValueStore): Promise<ShopProfile
       address: String(p.address ?? '').trim(),
       phone: String(p.phone ?? '').trim(),
       footer: String(p.footer ?? '').trim(),
+      paperWidth: isPaperWidth(p.paperWidth) ? p.paperWidth : DEFAULT_SHOP_PROFILE.paperWidth,
     };
   } catch {
     return DEFAULT_SHOP_PROFILE;
