@@ -17,6 +17,8 @@ use App\Support\Uuid;
 final class CustomerAuthService
 {
     private const MIN_PASSWORD_LENGTH = 8;
+    private const MAX_FAILED_ATTEMPTS = 5;
+    private const LOCK_MINUTES = 15;
 
     private static ?string $dummyHash = null;
 
@@ -84,6 +86,8 @@ final class CustomerAuthService
                     'phone' => $phone,
                     'passwordHash' => $passwordHash,
                     'createdAt' => Iso::fromDate(($this->now)()),
+                    'failedAttempts' => 0,
+                    'lockedUntil' => null,
                 ];
                 $this->accounts->insert($account);
                 return self::view($account);
@@ -102,9 +106,27 @@ final class CustomerAuthService
             password_verify($password, self::dummyHash());
             throw new DomainError('INVALID_CREDENTIALS');
         }
+
+        $now = ($this->now)();
+        if ($account['lockedUntil'] !== null && new \DateTimeImmutable($account['lockedUntil']) > $now) {
+            throw new DomainError('ACCOUNT_LOCKED');
+        }
+
         if (!password_verify($password, $account['passwordHash'])) {
+            $failed = $account['failedAttempts'] + 1;
+            if ($failed >= self::MAX_FAILED_ATTEMPTS) {
+                $account['failedAttempts'] = 0;
+                $account['lockedUntil'] = Iso::fromDate($now->modify('+' . self::LOCK_MINUTES . ' minutes'));
+            } else {
+                $account['failedAttempts'] = $failed;
+            }
+            $this->accounts->save($account);
             throw new DomainError('INVALID_CREDENTIALS');
         }
+
+        $account['failedAttempts'] = 0;
+        $account['lockedUntil'] = null;
+        $this->accounts->save($account);
         return self::view($account);
     }
 
@@ -119,7 +141,7 @@ final class CustomerAuthService
     private static function view(array $a): array
     {
         $view = $a;
-        unset($view['passwordHash']);
+        unset($view['passwordHash'], $view['failedAttempts'], $view['lockedUntil']);
         return $view;
     }
 

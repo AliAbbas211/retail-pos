@@ -912,6 +912,8 @@ const customerAccountOf = (r: Row): CustomerAccountRecord => ({
   phone: r.phone,
   passwordHash: r.password_hash,
   createdAt: iso(r.created_at),
+  failedAttempts: r.failed_attempts,
+  lockedUntil: r.locked_until === null ? null : iso(r.locked_until),
 });
 
 export class PgCustomerAccountRepository implements CustomerAccountRepository {
@@ -920,8 +922,8 @@ export class PgCustomerAccountRepository implements CustomerAccountRepository {
   async insert(a: CustomerAccountRecord): Promise<void> {
     await run(
       this.q,
-      'INSERT INTO customer_accounts (id, branch_id, customer_id, phone, password_hash, created_at) VALUES ($1,$2,$3,$4,$5,$6)',
-      [a.id, a.branchId, a.customerId, a.phone, a.passwordHash, a.createdAt],
+      'INSERT INTO customer_accounts (id, branch_id, customer_id, phone, password_hash, created_at, failed_attempts, locked_until) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
+      [a.id, a.branchId, a.customerId, a.phone, a.passwordHash, a.createdAt, a.failedAttempts, a.lockedUntil],
     );
   }
 
@@ -933,5 +935,9 @@ export class PgCustomerAccountRepository implements CustomerAccountRepository {
   async findById(id: string): Promise<CustomerAccountRecord | undefined> {
     const { rows } = await run(this.q, 'SELECT * FROM customer_accounts WHERE id=$1', [id]);
     return rows[0] && customerAccountOf(rows[0]);
+  }
+
+  async save(a: CustomerAccountRecord): Promise<void> {
+    await run(this.q, 'UPDATE customer_accounts SET failed_attempts=$2, locked_until=$3 WHERE id=$1', [a.id, a.failedAttempts, a.lockedUntil]);
   }
 }

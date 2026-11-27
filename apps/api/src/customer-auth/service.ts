@@ -4,7 +4,7 @@ import type { CustomerRecord } from '../customers/types';
 import { UniqueViolationError, type UnitOfWork } from '../store';
 import type { CustomerAccountRecord, CustomerAccountView } from './types';
 
-export type CustomerAuthErrorCode = 'VALIDATION_FAILED' | 'PHONE_TAKEN' | 'INVALID_CREDENTIALS' | 'NOT_FOUND';
+export type CustomerAuthErrorCode = 'VALIDATION_FAILED' | 'PHONE_TAKEN' | 'INVALID_CREDENTIALS' | 'ACCOUNT_LOCKED' | 'NOT_FOUND';
 
 export class CustomerAuthError extends Error {
   constructor(
@@ -17,10 +17,12 @@ export class CustomerAuthError extends Error {
 }
 
 const MIN_PASSWORD_LENGTH = 8;
+const MAX_FAILED_ATTEMPTS = 5;
+const LOCK_MINUTES = 15;
 const normalizePhone = (phone: string): string => phone.trim();
 
 function toView(a: CustomerAccountRecord): CustomerAccountView {
-  const { passwordHash: _h, ...view } = a;
+  const { passwordHash: _h, failedAttempts: _f, lockedUntil: _l, ...view } = a;
   return view;
 }
 
@@ -70,6 +72,8 @@ export class CustomerAuthService {
           phone,
           passwordHash,
           createdAt: this.now().toISOString(),
+          failedAttempts: 0,
+          lockedUntil: null,
         };
         await r.customerAccounts.insert(account);
         return toView(account);
@@ -87,7 +91,23 @@ export class CustomerAuthService {
       await verifyPassword(password, 'scrypt$00$00');
       throw new CustomerAuthError('INVALID_CREDENTIALS');
     }
-    if (!(await verifyPassword(password, account.passwordHash))) throw new CustomerAuthError('INVALID_CREDENTIALS');
+
+    if (account.lockedUntil && new Date(account.lockedUntil) > this.now()) throw new CustomerAuthError('ACCOUNT_LOCKED');
+
+    const passwordOk = await verifyPassword(password, account.passwordHash);
+
+    // The attempt counter is saved even when the login fails, so it must not be undone by the error below.
+    if (!passwordOk) {
+      const failedAttempts = account.failedAttempts + 1;
+      const next: CustomerAccountRecord =
+        failedAttempts >= MAX_FAILED_ATTEMPTS
+          ? { ...account, failedAttempts: 0, lockedUntil: new Date(this.now().getTime() + LOCK_MINUTES * 60_000).toISOString() }
+          : { ...account, failedAttempts };
+      await this.uow.run((r) => r.customerAccounts.save(next));
+      throw new CustomerAuthError('INVALID_CREDENTIALS');
+    }
+
+    await this.uow.run((r) => r.customerAccounts.save({ ...account, failedAttempts: 0, lockedUntil: null }));
     return toView(account);
   }
 

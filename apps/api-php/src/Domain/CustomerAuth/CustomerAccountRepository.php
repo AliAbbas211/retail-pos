@@ -17,8 +17,17 @@ final class CustomerAccountRepository
     public function insert(array $a): void
     {
         $this->db->run(
-            'INSERT INTO customer_accounts (id, branch_id, customer_id, phone, password_hash, created_at) VALUES (?,?,?,?,?,?)',
-            [$a['id'], $a['branchId'], $a['customerId'], $a['phone'], $a['passwordHash'], Iso::toDb($a['createdAt'])],
+            'INSERT INTO customer_accounts (id, branch_id, customer_id, phone, password_hash, created_at, failed_attempts, locked_until) VALUES (?,?,?,?,?,?,?,?)',
+            [$a['id'], $a['branchId'], $a['customerId'], $a['phone'], $a['passwordHash'], Iso::toDb($a['createdAt']), $a['failedAttempts'] ?? 0, Iso::toDb($a['lockedUntil'] ?? null)],
+        );
+    }
+
+    /** @param array<string, mixed> $a */
+    public function save(array $a): void
+    {
+        $this->db->run(
+            'UPDATE customer_accounts SET failed_attempts=?, locked_until=? WHERE id=?',
+            [$a['failedAttempts'], Iso::toDb($a['lockedUntil'] ?? null), $a['id']],
         );
     }
 
@@ -46,6 +55,8 @@ final class CustomerAccountRepository
             'phone' => $r['phone'],
             'passwordHash' => $r['password_hash'],
             'createdAt' => Iso::fromDb($r['created_at']),
+            'failedAttempts' => (int) $r['failed_attempts'],
+            'lockedUntil' => $r['locked_until'] === null ? null : Iso::fromDb($r['locked_until']),
         ];
     }
 }

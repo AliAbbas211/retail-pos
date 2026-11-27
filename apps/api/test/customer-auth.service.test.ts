@@ -57,4 +57,31 @@ describe('customer login', () => {
     expect(await w.customerAuth.findById(account.id)).toMatchObject({ phone: '0333-1234567' });
     expect(await w.customerAuth.findById('nope')).toBeUndefined();
   });
+
+  it('locks the account for 15 minutes after 5 wrong passwords, same as staff login', async () => {
+    await register();
+    for (let i = 0; i < 5; i++) await w.customerAuth.login('0333-1234567', 'wrong').catch(() => undefined);
+    await expect(w.customerAuth.login('0333-1234567', 'secret123')).rejects.toMatchObject({ code: 'ACCOUNT_LOCKED' });
+    w.clock.now = new Date(w.clock.now.getTime() + 14 * 60_000);
+    await expect(w.customerAuth.login('0333-1234567', 'secret123')).rejects.toMatchObject({ code: 'ACCOUNT_LOCKED' });
+    w.clock.now = new Date(w.clock.now.getTime() + 2 * 60_000);
+    await expect(w.customerAuth.login('0333-1234567', 'secret123')).resolves.toBeTruthy();
+  });
+
+  it('a successful login resets the failure count', async () => {
+    await register();
+    for (let i = 0; i < 4; i++) await w.customerAuth.login('0333-1234567', 'wrong').catch(() => undefined);
+    await w.customerAuth.login('0333-1234567', 'secret123');
+    for (let i = 0; i < 4; i++) await w.customerAuth.login('0333-1234567', 'wrong').catch(() => undefined);
+    await expect(w.customerAuth.login('0333-1234567', 'secret123')).resolves.toBeTruthy();
+  });
+
+  it('never leaks the lockout bookkeeping in the account view', async () => {
+    const account = await register();
+    expect(account).not.toHaveProperty('failedAttempts');
+    expect(account).not.toHaveProperty('lockedUntil');
+    const found = await w.customerAuth.findById(account.id);
+    expect(found).not.toHaveProperty('failedAttempts');
+    expect(found).not.toHaveProperty('lockedUntil');
+  });
 });

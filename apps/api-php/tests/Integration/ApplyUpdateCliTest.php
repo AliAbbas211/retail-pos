@@ -93,9 +93,17 @@ final class ApplyUpdateCliTest extends TestCase
         return $this->db->one('SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = ?', [$name])['n'] > 0;
     }
 
+    private function columnExists(string $table, string $column): bool
+    {
+        return $this->db->one(
+            'SELECT COUNT(*) AS n FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = ? AND column_name = ?',
+            [$table, $column],
+        )['n'] > 0;
+    }
+
     public function testAppliesFilesAndMigrationAfterABackupAndTidiesUp(): void
     {
-        $this->assertFalse($this->tableExists('customer_accounts'));
+        $this->assertFalse($this->columnExists('customer_accounts', 'failed_attempts'));
         $this->stage('migrations/' . $this->latestMigration, (string) file_get_contents(dirname(__DIR__, 2) . '/migrations/' . $this->latestMigration));
         $this->stage('src/Http/Marker.php', "<?php\n// new file\n");
 
@@ -103,7 +111,7 @@ final class ApplyUpdateCliTest extends TestCase
 
         $this->assertSame(0, $code, $text);
         $this->assertStringContainsString('DONE', $text);
-        $this->assertTrue($this->tableExists('customer_accounts'), $text);
+        $this->assertTrue($this->columnExists('customer_accounts', 'failed_attempts'), $text);
         $this->assertFileExists($this->program . '/src/Http/Marker.php');
         $this->assertDirectoryDoesNotExist($this->program . '/update');
         $this->assertNotEmpty(glob($this->site . '/pos-backups/pos-*.sql.gz'), 'the database backup');
@@ -120,7 +128,7 @@ final class ApplyUpdateCliTest extends TestCase
         $this->assertSame(1, $code);
         $this->assertStringContainsString('NOT applied', $text);
         $this->assertFileDoesNotExist($this->program . '/src/Http/Marker.php');
-        $this->assertFalse($this->tableExists('customer_accounts'));
+        $this->assertFalse($this->columnExists('customer_accounts', 'failed_attempts'));
     }
 
     public function testAFailingMigrationPutsTheOldFilesBack(): void

@@ -25,4 +25,9 @@ export class InMemoryCustomerAccountRepository implements CustomerAccountReposit
     const a = this.accounts.find((x) => x.id === id);
     return a && structuredClone(a);
   }
+
+  async save(a: CustomerAccountRecord) {
+    const i = this.accounts.findIndex((x) => x.id === a.id);
+    if (i >= 0) this.accounts[i] = structuredClone(a);
+  }
 }
