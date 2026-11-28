@@ -13,7 +13,15 @@ describe('loadConfig', () => {
       jwtSecret: good.JWT_SECRET,
       port: 3000,
       host: '0.0.0.0',
+      allowedOrigins: [],
     });
+  });
+
+  it('reads ALLOWED_ORIGINS as a comma-separated, trimmed list', () => {
+    expect(loadConfig({ ...good, ALLOWED_ORIGINS: ' https://admin.shop.pk, https://shop.pk ' }).allowedOrigins).toEqual([
+      'https://admin.shop.pk',
+      'https://shop.pk',
+    ]);
   });
 
   it('takes PORT and HOST when given', () => {

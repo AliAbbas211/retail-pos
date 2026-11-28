@@ -24,6 +24,7 @@ import { CustomerAuthError, CustomerAuthService } from './customer-auth/service'
 import type { CustomerAccountView } from './customer-auth/types';
 import { OrderError, OrderService } from './orders/service';
 import type { OrderInput } from './orders/types';
+import { corsOriginFor } from './cors';
 
 export interface AppDeps {
   uow: UnitOfWork;
@@ -34,6 +35,8 @@ export interface AppDeps {
   healthCheck?: () => Promise<void>;
   /** Request logging; on in production, off in tests. */
   logger?: boolean;
+  /** Extra browser origins (besides the API's own) allowed to call this API, e.g. a separately-hosted admin panel. */
+  allowedOrigins?: string[];
 }
 
 declare module 'fastify' {
@@ -142,7 +145,29 @@ const purchaseBody = {
 
 export function buildApp(deps: AppDeps): FastifyInstance {
   const app = Fastify({ logger: deps.logger ?? false });
+  const allowedOrigins = deps.allowedOrigins ?? [];
   const now = deps.now ?? (() => new Date());
+
+  // Bearer-token auth means wide-open CORS isn't a CSRF risk, but a browser still needs this header
+  // to read the response across origins. See src/cors.ts for what's allowed and why.
+  app.addHook('onRequest', (req, reply, done) => {
+    const origin = corsOriginFor({
+      requestOrigin: req.headers.origin,
+      requestHost: req.headers.host,
+      allowedOrigins,
+    });
+    if (origin) {
+      reply.header('Access-Control-Allow-Origin', origin);
+      reply.header('Vary', 'Origin');
+    }
+    if (req.method === 'OPTIONS') {
+      reply.header('Access-Control-Allow-Headers', 'Authorization, Content-Type');
+      reply.header('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
+      reply.code(204).send();
+      return;
+    }
+    done();
+  });
   const products = new ProductService(deps.uow);
   const auth = new AuthService(deps.uow, now);
   const customers = new CustomerService(deps.uow, now);

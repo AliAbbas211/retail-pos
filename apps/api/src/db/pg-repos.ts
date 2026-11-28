@@ -97,6 +97,11 @@ export class PgProductRepository implements ProductRepository {
     return rows[0] && productOf(rows[0]);
   }
 
+  async findProductForUpdate(branchId: string, id: string): Promise<ProductRecord | undefined> {
+    const { rows } = await run(this.q, 'SELECT * FROM products WHERE branch_id=$1 AND id=$2 FOR UPDATE', [branchId, id]);
+    return rows[0] && productOf(rows[0]);
+  }
+
   async findByBarcode(branchId: string, barcode: string): Promise<ProductRecord | undefined> {
     const { rows } = await run(this.q, 'SELECT * FROM products WHERE branch_id=$1 AND barcode=$2', [branchId, barcode]);
     return rows[0] && productOf(rows[0]);

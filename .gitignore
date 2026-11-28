@@ -6,6 +6,9 @@ coverage/
 *.log
 .DS_Store
 
+# real Hostinger DB password / JWT secret — never commit
+apps/api-php/config.php
+
 # old packaged zips, not needed in repo
 *.zip
 

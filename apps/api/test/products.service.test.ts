@@ -184,6 +184,12 @@ describe('receiveStock and sellStock (kitna aya, kitna gaya)', () => {
     expect((await service.removeStock(BRANCH, p.id, 48, 'SALE')).status).toBe('OUT');
   });
 
+  it('refuses to take out more than is on hand (no going negative)', async () => {
+    const p = await service.createProduct(BRANCH, tapal);
+    await expect(service.removeStock(BRANCH, p.id, 49, 'SALE')).rejects.toMatchObject({ code: 'INSUFFICIENT_STOCK' });
+    expect((await service.getProduct(BRANCH, p.id)).onHand).toBe(48);
+  });
+
   it('refuses a zero, negative or non-numeric quantity', async () => {
     const p = await service.createProduct(BRANCH, tapal);
     await expect(service.receiveStock(BRANCH, p.id, 0)).rejects.toMatchObject({ code: 'QUANTITY_INVALID' });

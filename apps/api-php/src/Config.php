@@ -25,6 +25,8 @@ final class Config
         public readonly string $dbPass,
         public readonly string $jwtSecret,
         public readonly int $tokenHours,
+        /** Extra browser origins (besides the API's own) allowed to call it, e.g. a separately-hosted admin panel. */
+        public readonly array $allowedOrigins = [],
     ) {
     }
 
@@ -73,6 +75,7 @@ final class Config
         if ($problems !== []) {
             throw new ConfigException($problems);
         }
-        return new self($get('DB_HOST') ?? 'localhost', (int) $portText, (string) $name, (string) $user, $get('DB_PASS') ?? '', $secret, (int) $hoursText);
+        $allowedOrigins = array_values(array_filter(array_map('trim', explode(',', $get('ALLOWED_ORIGINS') ?? ''))));
+        return new self($get('DB_HOST') ?? 'localhost', (int) $portText, (string) $name, (string) $user, $get('DB_PASS') ?? '', $secret, (int) $hoursText, $allowedOrigins);
     }
 }

@@ -34,7 +34,8 @@ export type ProductErrorCode =
   | 'VALIDATION_FAILED'
   | 'BARCODE_TAKEN'
   | 'NOT_FOUND'
-  | 'QUANTITY_INVALID';
+  | 'QUANTITY_INVALID'
+  | 'INSUFFICIENT_STOCK';
 
 export class ProductError extends Error {
   constructor(
@@ -137,8 +138,12 @@ export class ProductService {
 
   async removeStock(branchId: string, id: string, quantity: number, reason: StockReason): Promise<ProductView> {
     return this.uow.run(async (r) => {
-      const product = await this.mustFind(r, branchId, id);
+      // Locked so two concurrent stock-outs for the same item can't both pass this check.
+      const product = await r.products.findProductForUpdate(branchId, id);
+      if (!product) throw new ProductError('NOT_FOUND');
       this.assertQuantity(product, quantity);
+      const onHand = stockOnHand(await r.products.listMovements(branchId, id));
+      if (quantity > onHand) throw new ProductError('INSUFFICIENT_STOCK');
       await this.addMovement(r, product, -quantity, reason);
       return this.view(r, product);
     });

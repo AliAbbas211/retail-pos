@@ -11,6 +11,8 @@ export interface Config {
   jwtSecret: string;
   port: number;
   host: string;
+  /** Extra origins (besides the API's own) a browser may call this API from, e.g. a separately-hosted admin panel. */
+  allowedOrigins: string[];
 }
 
 const MIN_SECRET_LENGTH = 32;
@@ -32,5 +34,9 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
   }
 
   if (problems.length > 0) throw new ConfigError(problems);
-  return { databaseUrl, jwtSecret, port, host: env.HOST || '0.0.0.0' };
+  const allowedOrigins = (env.ALLOWED_ORIGINS ?? '')
+    .split(',')
+    .map((o) => o.trim())
+    .filter((o) => o.length > 0);
+  return { databaseUrl, jwtSecret, port, host: env.HOST || '0.0.0.0', allowedOrigins };
 }

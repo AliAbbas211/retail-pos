@@ -61,6 +61,10 @@ export class InMemoryProductRepository implements ProductRepository {
     return this.products.find((p) => p.branchId === branchId && p.id === id);
   }
 
+  async findProductForUpdate(branchId: string, id: string): Promise<ProductRecord | undefined> {
+    return this.findProduct(branchId, id);
+  }
+
   async findByBarcode(branchId: string, barcode: string): Promise<ProductRecord | undefined> {
     return this.products.find((p) => p.branchId === branchId && p.barcode === barcode);
   }

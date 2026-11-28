@@ -71,6 +71,18 @@ final class ProductRepository
         return $r === null ? null : self::hydrate($r);
     }
 
+    /**
+     * Same as findProduct, but locks the row until the surrounding transaction ends, so two
+     * concurrent stock-outs for the same item can't both pass an on-hand check (same idea as
+     * CustomerRepository::findCustomerForUpdate).
+     * @return array<string, mixed>|null
+     */
+    public function findProductForUpdate(string $branchId, string $id): ?array
+    {
+        $r = $this->db->one('SELECT * FROM products WHERE branch_id = ? AND id = ? FOR UPDATE', [$branchId, $id]);
+        return $r === null ? null : self::hydrate($r);
+    }
+
     /** @return array<string, mixed>|null */
     public function findByBarcode(string $branchId, string $barcode): ?array
     {

@@ -108,6 +108,9 @@ export class SalesService {
     const customer = input.customerId ? await customers.findCustomerForUpdate(branchId, input.customerId) : undefined;
     if (input.customerId && !customer) throw new SaleError('CUSTOMER_NOT_FOUND');
 
+    // NOTE: deliberately NOT locking/checking on-hand here — see "lets stock go below zero instead
+    // of blocking the counter" in sales.service.test.ts. The checkout must never refuse a paying
+    // customer over an inventory-count mismatch; see the Important #1 finding relayed to the client.
     const found = await Promise.all(input.items.map((i) => products.findProduct(branchId, i.productId)));
     const missing = input.items.filter((_, idx) => !found[idx]).map((i) => i.productId);
     if (missing.length > 0) throw new SaleError('PRODUCT_NOT_FOUND', missing);

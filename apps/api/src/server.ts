@@ -14,6 +14,7 @@ async function main(): Promise<void> {
   const app = buildApp({
     uow: store.uow,
     jwtSecret: config.jwtSecret,
+    allowedOrigins: config.allowedOrigins,
     logger: true,
     healthCheck: async () => {
       await store.pool.query('SELECT 1');

@@ -62,6 +62,11 @@ export interface ProductRepository {
   insertPriceChange(change: PriceChangeRecord): Promise<void>;
   listPriceChanges(branchId: string, productId: string): Promise<PriceChangeRecord[]>;
   findProduct(branchId: string, id: string): Promise<ProductRecord | undefined>;
+  /** Same as `findProduct`, but locks the row until the surrounding transaction ends, so two
+   *  concurrent stock-outs for the same item can't both pass an on-hand check (same idea as
+   *  `customers.findCustomerForUpdate`). On the in-memory store (single-process tests) this is
+   *  just `findProduct` — there is nothing else to lock against. */
+  findProductForUpdate(branchId: string, id: string): Promise<ProductRecord | undefined>;
   findByBarcode(branchId: string, barcode: string): Promise<ProductRecord | undefined>;
   listProducts(branchId: string): Promise<ProductRecord[]>;
   insertMovement(movement: StockMovementRecord): Promise<void>;

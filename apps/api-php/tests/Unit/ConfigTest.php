@@ -27,6 +27,13 @@ final class ConfigTest extends TestCase
         $this->assertSame([ '127.0.0.1', 3307, 4], [$c->dbHost, $c->dbPort, $c->tokenHours]);
     }
 
+    public function testDefaultsAllowedOriginsToEmptyAndReadsItAsATrimmedCommaSeparatedList(): void
+    {
+        $this->assertSame([], Config::load(self::GOOD)->allowedOrigins);
+        $c = Config::load(self::GOOD + ['ALLOWED_ORIGINS' => ' https://admin.shop.pk, https://shop.pk ']);
+        $this->assertSame(['https://admin.shop.pk', 'https://shop.pk'], $c->allowedOrigins);
+    }
+
     public function testFallsBackToAConfigFileWhenThereIsNoEnvironment(): void
     {
         $file = tempnam(sys_get_temp_dir(), 'cfg');

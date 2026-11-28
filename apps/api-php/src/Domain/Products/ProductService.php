@@ -136,8 +136,16 @@ final class ProductService
             throw new DomainError('VALIDATION_FAILED', ['REASON_INVALID']);
         }
         return $this->db->transaction(function () use ($branchId, $id, $quantity, $reason) {
-            $product = $this->mustFind($branchId, $id);
+            // Locked so two concurrent stock-outs for the same item can't both pass this check.
+            $product = $this->repo->findProductForUpdate($branchId, $id);
+            if ($product === null) {
+                throw new DomainError('NOT_FOUND');
+            }
             $this->assertQuantity($product, $quantity);
+            $onHand = Inventory::stockOnHand([$this->repo->onHand($branchId, $id)]);
+            if ($quantity > $onHand) {
+                throw new DomainError('INSUFFICIENT_STOCK');
+            }
             $this->addMovement($product, -$quantity, $reason);
             return $this->view($product);
         });
