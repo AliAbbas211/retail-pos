@@ -47,6 +47,8 @@ final class App
         'CUSTOMER_REQUIRED' => 400,
         'PAYMENT_INVALID' => 400,
         'PHONE_TAKEN' => 409,
+        'BRANCH_NOT_FOUND' => 404,
+        'TOO_MANY_ATTEMPTS' => 429,
         'DISCOUNT_LIMIT_EXCEEDED' => 403,
         'PURCHASE_LIMIT_EXCEEDED' => 422,
         'PAYMENT_MISMATCH' => 422,
@@ -248,7 +250,7 @@ final class App
         });
 
         $this->route('POST', '/auth/login', null, function ($req, $p, $s, $b) {
-            $user = $this->auth->login($b['identifier'], $b['password']);
+            $user = $this->auth->login($b['identifier'], $b['password'], $req->ip);
             $token = Jwt::sign(['sub' => $user['id'], 'branchId' => $user['branchId'], 'role' => $user['role']], $this->jwtSecret, $this->tokenHours * 3600, ($this->now)()->getTimestamp());
             return ['token' => $token, 'user' => $user];
         }, ['type' => 'object', 'required' => ['identifier', 'password'], 'properties' => ['identifier' => $str, 'password' => $str]]);
@@ -435,7 +437,7 @@ final class App
         }, Schemas::customerRegister());
 
         $this->route('POST', '/customer-auth/login', null, function ($r, $p, $s, $b) {
-            $account = $this->customerAuth->login($b['phone'], $b['password']);
+            $account = $this->customerAuth->login($b['phone'], $b['password'], $r->ip);
             $token = Jwt::sign(['sub' => $account['id']], $this->jwtSecret, $this->tokenHours * 3600, ($this->now)()->getTimestamp());
             return ['token' => $token, 'account' => $account];
         }, Schemas::customerLogin());

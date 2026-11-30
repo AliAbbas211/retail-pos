@@ -18,6 +18,7 @@ export const MESSAGES: Dictionary = {
   DUPLICATE_CLIENT_ID: { ur: 'Ye bill pehle se majood hai.', en: 'This bill already exists.' },
   INVALID_CREDENTIALS: { ur: 'Login ya password ghalat hai.', en: 'Login or password is wrong.' },
   ACCOUNT_LOCKED: { ur: 'Account kuch der ke liye lock hai. Baad mein koshish karein.', en: 'Account is locked for a while. Try again later.' },
+  TOO_MANY_ATTEMPTS: { ur: 'Bohat zyada koshishein ho gayi hain. Thori der baad dobara koshish karein.', en: 'Too many attempts. Please try again in a few minutes.' },
   NETWORK: { ur: 'Internet nahi hai.', en: 'No internet.' },
   SERVER: { ur: 'Server ka masla hai. Thori der baad koshish karein.', en: 'There is a server problem. Try again in a bit.' },
   VALIDATION_FAILED: { ur: 'Sab khane sahi se bharein.', en: 'Please fill in all fields correctly.' },

@@ -6,6 +6,7 @@ namespace App\Domain\Auth;
 use App\Db\Database;
 use App\Db\UniqueViolation;
 use App\Domain\DomainError;
+use App\Security\IpThrottle;
 use App\Support\Iso;
 use App\Support\Uuid;
 
@@ -19,11 +20,13 @@ final class AuthService
     private static ?string $dummyHash = null;
 
     private readonly UserRepository $users;
+    private readonly IpThrottle $ipThrottle;
 
     /** @param \Closure(): \DateTimeImmutable $now */
     public function __construct(private readonly Database $db, private readonly \Closure $now)
     {
         $this->users = new UserRepository($db);
+        $this->ipThrottle = new IpThrottle($db, $now);
     }
 
     private static function normalize(string $identifier): string
@@ -88,16 +91,24 @@ final class AuthService
     }
 
     /** @return array<string, mixed> */
-    public function login(string $identifier, string $password): array
+    public function login(string $identifier, string $password, string $ip = 'unknown'): array
     {
+        // IP-wide check first: a per-account lockout alone doesn't stop one attacker spraying
+        // many different identifiers from the same IP.
+        $this->ipThrottle->assertNotLocked($ip);
+
         $user = $this->users->findByIdentifier(self::normalize($identifier));
         if ($user === null || !$user['isActive']) {
             // Still spend the hashing time so an attacker cannot tell which logins exist.
             password_verify($password, self::dummyHash());
+            $this->ipThrottle->recordFailure($ip);
             throw new DomainError('INVALID_CREDENTIALS');
         }
         $now = ($this->now)();
         if ($user['lockedUntil'] !== null && new \DateTimeImmutable($user['lockedUntil']) > $now) {
+            // Still counts towards the IP throttle -- an attacker who locked several accounts and
+            // keeps hammering them is exactly the pattern it should also catch.
+            $this->ipThrottle->recordFailure($ip);
             throw new DomainError('ACCOUNT_LOCKED');
         }
 
@@ -110,12 +121,14 @@ final class AuthService
                 $user['failedAttempts'] = $failed;
             }
             $this->users->save($user);
+            $this->ipThrottle->recordFailure($ip);
             throw new DomainError('INVALID_CREDENTIALS');
         }
 
         $user['failedAttempts'] = 0;
         $user['lockedUntil'] = null;
         $this->users->save($user);
+        $this->ipThrottle->recordSuccess($ip);
         return self::view($user);
     }
 

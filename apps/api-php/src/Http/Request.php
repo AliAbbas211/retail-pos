@@ -16,6 +16,7 @@ final class Request
         public readonly array $headers = [],
         public readonly array $query = [],
         public readonly string $rawBody = '',
+        public readonly string $ip = 'unknown',
     ) {
     }
 
@@ -64,6 +65,12 @@ final class Request
             $path = substr($path, strlen('/index.php')) ?: '/';
         }
 
-        return new self((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET'), $path, $headers, $_GET, (string) file_get_contents('php://input'));
+        // Hostinger/shared hosting may sit behind a proxy that sets X-Forwarded-For; fall back to
+        // REMOTE_ADDR. First entry only (the client), since later entries are proxy-added and
+        // trivially spoofable anyway -- this is a throttle key, not an authorization decision.
+        $forwarded = $headers['x-forwarded-for'] ?? null;
+        $ip = $forwarded !== null ? trim(explode(',', $forwarded)[0]) : (string) ($_SERVER['REMOTE_ADDR'] ?? 'unknown');
+
+        return new self((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET'), $path, $headers, $_GET, (string) file_get_contents('php://input'), $ip !== '' ? $ip : 'unknown');
     }
 }

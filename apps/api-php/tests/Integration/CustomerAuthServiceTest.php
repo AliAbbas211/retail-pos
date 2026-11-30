@@ -71,6 +71,16 @@ final class CustomerAuthServiceTest extends TestCase
         }
     }
 
+    public function testRefusesRegistrationUnderAShopCodeThatDoesntExist(): void
+    {
+        try {
+            $this->customerAuth->register('not-a-real-branch', ['name' => 'Someone', 'phone' => '0300-9998888', 'password' => 'secret123']);
+            $this->fail('expected BRANCH_NOT_FOUND');
+        } catch (\App\Domain\DomainError $e) {
+            $this->assertSame('BRANCH_NOT_FOUND', $e->errorCode);
+        }
+    }
+
     public function testRefusesAPhoneAlreadyRegistered(): void
     {
         $this->register();
@@ -168,5 +178,32 @@ final class CustomerAuthServiceTest extends TestCase
         $account = $this->register();
         $this->assertSame('0333-1234567', $this->customerAuth->findById($account['id'])['phone']);
         $this->assertNull($this->customerAuth->findById('nope'));
+    }
+
+    public function testLocksTheIpAfter20FailedLoginsEvenAcrossDifferentPhones(): void
+    {
+        $this->register();
+        $this->register(['name' => 'Someone Else', 'phone' => '0300-1112222']);
+        // Spraying different (wrong) phones from one IP -- per-account lockout alone wouldn't catch this.
+        for ($i = 0; $i < 20; $i++) {
+            try {
+                $this->customerAuth->login($i % 2 === 0 ? '0333-1234567' : '0300-1112222', 'wrong', '7.7.7.7');
+            } catch (\App\Domain\DomainError) {
+            }
+        }
+        try {
+            $this->customerAuth->login('0333-1234567', 'secret123', '7.7.7.7');
+            $this->fail('expected TOO_MANY_ATTEMPTS');
+        } catch (\App\Domain\DomainError $e) {
+            $this->assertSame('TOO_MANY_ATTEMPTS', $e->errorCode);
+        }
+        // The lock is IP-scoped: a different IP isn't stopped by it (the account itself is separately
+        // locked by now too, from the same spray, so it still can't log in -- just not for THIS reason).
+        try {
+            $this->customerAuth->login('0333-1234567', 'secret123', '8.8.8.8');
+            $this->fail('expected ACCOUNT_LOCKED');
+        } catch (\App\Domain\DomainError $e) {
+            $this->assertSame('ACCOUNT_LOCKED', $e->errorCode);
+        }
     }
 }

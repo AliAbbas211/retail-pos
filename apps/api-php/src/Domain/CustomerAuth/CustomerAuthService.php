@@ -7,6 +7,7 @@ use App\Db\Database;
 use App\Db\UniqueViolation;
 use App\Domain\Customers\CustomerRepository;
 use App\Domain\DomainError;
+use App\Security\IpThrottle;
 use App\Support\Iso;
 use App\Support\Uuid;
 
@@ -24,12 +25,14 @@ final class CustomerAuthService
 
     private readonly CustomerAccountRepository $accounts;
     private readonly CustomerRepository $customers;
+    private readonly IpThrottle $ipThrottle;
 
     /** @param \Closure(): \DateTimeImmutable $now */
     public function __construct(private readonly Database $db, private readonly \Closure $now)
     {
         $this->accounts = new CustomerAccountRepository($db);
         $this->customers = new CustomerRepository($db);
+        $this->ipThrottle = new IpThrottle($db, $now);
     }
 
     private static function normalizePhone(string $phone): string
@@ -58,6 +61,13 @@ final class CustomerAuthService
         }
         if ($errors !== []) {
             throw new DomainError('VALIDATION_FAILED', $errors);
+        }
+
+        // `branchId` is a "shop code" the customer types in themselves (see apps/customer register.tsx),
+        // not derived server-side -- so a typo or a made-up code must be rejected here, before it can
+        // create an orphaned account/customer row under a branch that doesn't exist.
+        if ($this->db->one('SELECT id FROM branches WHERE id = ?', [$branchId]) === null) {
+            throw new DomainError('BRANCH_NOT_FOUND');
         }
 
         // Slow on purpose, so done before the transaction (same reasoning as AuthService::createUser).
@@ -98,17 +108,23 @@ final class CustomerAuthService
     }
 
     /** @return array<string, mixed> the account without its password hash */
-    public function login(string $phone, string $password): array
+    public function login(string $phone, string $password, string $ip = 'unknown'): array
     {
+        $this->ipThrottle->assertNotLocked($ip);
+
         $account = $this->accounts->findByPhone(self::normalizePhone($phone));
         if ($account === null) {
             // Still spend the hashing time so an attacker cannot tell which phones are registered.
             password_verify($password, self::dummyHash());
+            $this->ipThrottle->recordFailure($ip);
             throw new DomainError('INVALID_CREDENTIALS');
         }
 
         $now = ($this->now)();
         if ($account['lockedUntil'] !== null && new \DateTimeImmutable($account['lockedUntil']) > $now) {
+            // Still counts towards the IP throttle -- an attacker who locked several accounts and
+            // keeps hammering them is exactly the pattern it should also catch.
+            $this->ipThrottle->recordFailure($ip);
             throw new DomainError('ACCOUNT_LOCKED');
         }
 
@@ -121,12 +137,14 @@ final class CustomerAuthService
                 $account['failedAttempts'] = $failed;
             }
             $this->accounts->save($account);
+            $this->ipThrottle->recordFailure($ip);
             throw new DomainError('INVALID_CREDENTIALS');
         }
 
         $account['failedAttempts'] = 0;
         $account['lockedUntil'] = null;
         $this->accounts->save($account);
+        $this->ipThrottle->recordSuccess($ip);
         return self::view($account);
     }
 
