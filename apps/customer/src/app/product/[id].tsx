@@ -8,7 +8,7 @@ import type { CustomerProduct } from '../../lib/api';
 import { useApp } from '../../lib/app-state';
 import { fill, useLang } from '../../lib/i18n';
 import { errorCode, say } from '../../lib/messages';
-import { colors, fonts, space, type } from '../../theme';
+import { colors, fonts, radius, shadow, space, type } from '../../theme';
 
 export default function ProductDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -44,9 +44,9 @@ export default function ProductDetail() {
   }
 
   return (
-    <ScrollView style={s.screen} contentContainerStyle={{ padding: space.xl }}>
-      <View style={{ alignItems: 'center', marginBottom: space.xl }}>
-        <ProductImage productId={product.id} name={product.name} imageVersion={product.imageVersion} size={96} />
+    <ScrollView style={s.screen} contentContainerStyle={{ padding: space.lg }}>
+      <View style={{ borderRadius: radius.lg, overflow: 'hidden', marginBottom: space.lg, ...shadow }}>
+        <ProductImage productId={product.id} name={product.name} imageVersion={product.imageVersion} fill={{ width: '100%', aspectRatio: 1 }} rounded={radius.lg} letterSize={64} />
       </View>
       <Text style={[type.title, { marginBottom: 4 }]}>{product.name}</Text>
       <Text style={[type.money, { fontSize: 22, marginBottom: space.sm }]}>{formatRs(product.salePrice)}</Text>

@@ -1,17 +1,16 @@
 import { useCallback, useEffect, useState } from 'react';
 import { router, useFocusEffect } from 'expo-router';
-import { ActivityIndicator, FlatList, Pressable, Text, View } from 'react-native';
-import { formatRs } from '@retail-pos/core';
-import { ProductImage } from '../../components/ProductImage';
-import { EmptyState, Pill, SearchBar, s } from '../../components/ui';
+import { ActivityIndicator, FlatList, View } from 'react-native';
+import { ProductCard } from '../../components/ProductCard';
+import { EmptyState, SearchBar, s } from '../../components/ui';
 import type { CustomerProduct } from '../../lib/api';
 import { useApp } from '../../lib/app-state';
 import { useLang } from '../../lib/i18n';
 import { errorCode, say } from '../../lib/messages';
-import { colors, space, type } from '../../theme';
+import { colors, space } from '../../theme';
 
 export default function Shop() {
-  const { core } = useApp();
+  const { core, dispatch } = useApp();
   const { lang, t } = useLang();
   const [text, setText] = useState('');
   const [items, setItems] = useState<CustomerProduct[]>();
@@ -31,7 +30,7 @@ export default function Shop() {
 
   return (
     <View style={s.screen}>
-      <View style={{ padding: space.md }}>
+      <View style={{ padding: space.md, paddingBottom: space.sm }}>
         <SearchBar placeholder={t('catalog.search')} value={text} onChangeText={setText} autoCorrect={false} />
       </View>
       {items === undefined && !error ? (
@@ -40,23 +39,18 @@ export default function Shop() {
         <FlatList
           data={filtered}
           keyExtractor={(p) => p.id}
-          style={{ backgroundColor: colors.card, borderTopWidth: 1, borderTopColor: colors.line }}
-          ItemSeparatorComponent={() => <View style={{ height: 1, backgroundColor: colors.line, marginLeft: space.lg }} />}
+          numColumns={2}
+          columnWrapperStyle={{ gap: space.md, paddingHorizontal: space.md }}
+          contentContainerStyle={{ gap: space.md, paddingBottom: space.xl }}
           ListEmptyComponent={<EmptyState icon="basket-outline" title={error || t('catalog.empty')} />}
           renderItem={({ item }) => (
-            <Pressable
+            <ProductCard
+              product={item}
               onPress={() => router.push({ pathname: '/product/[id]', params: { id: item.id } })}
-              style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', paddingHorizontal: space.lg, paddingVertical: space.md, backgroundColor: pressed ? colors.greenSoft : colors.card })}
-            >
-              <View style={{ marginRight: space.md }}>
-                <ProductImage productId={item.id} name={item.name} imageVersion={item.imageVersion} size={46} />
-              </View>
-              <View style={{ flex: 1, paddingRight: space.md }}>
-                <Text style={type.body}>{item.name}</Text>
-                <Text style={[type.money, { fontSize: 16, marginTop: 2 }]}>{formatRs(item.salePrice)}</Text>
-              </View>
-              {item.status !== 'OK' ? <Pill tone={item.status === 'OUT' ? 'danger' : 'warn'} text={item.status === 'OUT' ? t('catalog.outOfStock') : t('catalog.lowStock')} /> : null}
-            </Pressable>
+              onQuickAdd={() => dispatch({ type: 'add', productId: item.id, quantity: 1 })}
+              outOfStockLabel={t('catalog.outOfStock')}
+              lowStockLabel={t('catalog.lowStock')}
+            />
           )}
         />
       )}
