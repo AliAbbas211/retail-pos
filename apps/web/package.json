@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "build:hostinger": "VITE_BASE_PATH=/admin/ vite build",
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
