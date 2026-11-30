@@ -6,7 +6,7 @@ import { colors, MAX_WIDTH } from '../theme';
 export function Frame({ children }: { children: ReactNode }) {
   if (!MAX_WIDTH) return <>{children}</>;
   return (
-    <View style={{ flex: 1, backgroundColor: '#D9DFDB', alignItems: 'center' }}>
+    <View style={{ flex: 1, backgroundColor: '#E6E3DC', alignItems: 'center' }}>
       <View style={{ flex: 1, width: '100%', maxWidth: MAX_WIDTH, backgroundColor: colors.bg }}>{children}</View>
     </View>
   );

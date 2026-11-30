@@ -1,17 +1,18 @@
 :root {
-  --ink: #14201b;
-  --text: #14201b;
-  --muted: #5c6b64;
-  --faint: #8a9890;
-  --bg: #eef1ef;
+  /* Brand: orange / white / black */
+  --ink: #141414;
+  --text: #141414;
+  --muted: #68665f;
+  --faint: #9c9890;
+  --bg: #f7f6f3;
   --card: #ffffff;
-  --line: #dce2de;
-  --green: #0b3b2e;
-  --green-soft: #e3efe9;
-  --primary: #f4a300;
-  --primary-text: #1b1400;
+  --line: #e6e3dc;
+  --green: #141414;
+  --green-soft: #fdece0;
+  --primary: #f2541e;
+  --primary-text: #ffffff;
   --on-green: #ffffff;
-  --on-green-muted: #a9c4b8;
+  --on-green-muted: #b9b7b1;
   --danger: #c0392b;
   --danger-soft: #fbe9e6;
   --ok: #1e7a46;
