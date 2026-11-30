@@ -31,7 +31,8 @@
   },
   "devDependencies": {
     "@types/react": "~19.3.0",
-    "typescript": "~6.0.3"
+    "typescript": "~6.0.3",
+    "vitest": "^2.1.0"
   },
   "scripts": {
     "start": "expo start",
@@ -39,7 +40,9 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
-    "export:android": "expo export --platform android"
+    "export:android": "expo export --platform android",
+    "test": "vitest run",
+    "test:watch": "vitest"
   },
   "private": true
 }
