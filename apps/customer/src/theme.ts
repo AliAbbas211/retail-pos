@@ -36,6 +36,21 @@ export const avatarPalette = [
   { bg: '#FBE2E0', fg: '#B3261E' },
 ] as const;
 
+/** `IconKey` (packages/core) -> the Ionicons glyph name a product-without-a-photo tile shows. */
+export const categoryGlyph: Record<string, string> = {
+  snack: 'fast-food',
+  drink: 'wine',
+  dairy: 'water',
+  grocery: 'basket',
+  bakery: 'cafe',
+  produce: 'nutrition',
+  personalCare: 'sparkles',
+  household: 'color-fill',
+  spice: 'flame',
+  egg: 'egg',
+  generic: 'cube',
+};
+
 export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 };
 export const radius = { sm: 10, md: 12, lg: 14, pill: 999 };
 export const fonts = {

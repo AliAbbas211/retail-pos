@@ -1,22 +1,18 @@
 import { useEffect, useState } from 'react';
-import { Image, Text, View } from 'react-native';
+import { Image, View } from 'react-native';
+import { categoryIconKey, swatchFor } from '@retail-pos/core';
 import { useApp } from '../lib/app-state';
-import { avatarPalette, fonts, radius } from '../theme';
+import { categoryGlyph, radius } from '../theme';
+import { Ionicons, type IconName } from './ui';
 
 /** Just the sizing bit of a style — enough to stretch the image to its parent without pulling in full ViewStyle/ImageStyle (whose `overflow` types don't agree). */
 type FillSize = { width?: number | string; height?: number | string; aspectRatio?: number };
 
-/** Same item always gets the same accent, picked from the design palette by its id. */
-function swatch(productId: string): { bg: string; fg: string } {
-  let h = 0;
-  for (let i = 0; i < productId.length; i++) h = (h * 31 + productId.charCodeAt(i)) >>> 0;
-  return avatarPalette[h % avatarPalette.length]!;
-}
-
 /**
- * An item's picture (public route, no auth needed), or its first letter on an accent square when it has none.
- * Pass `size` for a fixed square thumbnail (list rows), or `fill` to stretch to the parent instead (a product
- * card's image area, where the parent controls width/aspect ratio via its own style).
+ * An item's picture (public route, no auth needed), or a category icon on a candy-bright tile when
+ * it has none. Pass `size` for a fixed square thumbnail (list rows), or `fill` to stretch to the
+ * parent instead (a product card's image area, where the parent controls width/aspect ratio via its
+ * own style).
  */
 export function ProductImage({
   productId,
@@ -40,16 +36,19 @@ export function ProductImage({
   const [broken, setBroken] = useState(false);
   useEffect(() => setBroken(false), [uri]);
 
-  const { bg, fg } = swatch(productId);
+  const { bg, fg } = swatchFor(productId);
   const sizing: FillSize = fill ?? { width: size, height: size };
-  const fontSize = letterSize ?? Math.round(size * 0.4);
+  // An icon doesn't need to fill the tile the way a single letter did -- scale it down a bit so
+  // there's breathing room around it, the way a real product photo would have.
+  const iconSize = Math.round((letterSize ?? Math.round(size * 0.4)) * 1.15);
   const common = { ...sizing, borderRadius: fill ? rounded : (rounded ?? radius.md), overflow: 'hidden' as const, backgroundColor: bg };
   if (uri && !broken) {
     return <Image accessibilityLabel={`${name} ki photo`} source={{ uri }} onError={() => setBroken(true)} style={common} resizeMode="cover" />;
   }
+  const glyph = (categoryGlyph[categoryIconKey(name)] ?? 'cube') as IconName;
   return (
     <View style={[common, { alignItems: 'center', justifyContent: 'center' }]}>
-      <Text style={{ color: fg, fontFamily: fonts.extrabold, fontSize }}>{(name.trim()[0] ?? '?').toUpperCase()}</Text>
+      <Ionicons name={glyph} size={iconSize} color={fg} />
     </View>
   );
 }
