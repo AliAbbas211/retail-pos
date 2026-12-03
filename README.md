@@ -1,6 +1,6 @@
 # Retail POS (Android-first, offline-first)
 
-Retail POS + inventory with a customer ordering app. Android only (Google Play + optional direct APK).
+Retail POS + inventory, with customer ordering built into the same Android app (one login screen for staff, one for customers). Android only (Google Play + optional direct APK).
 Built **test-first (TDD)**: every rule in `packages/core` has a failing test written before the code.
 
 ## Layout
@@ -9,14 +9,12 @@ Built **test-first (TDD)**: every rule in `packages/core` has a failing test wri
 packages/core   Pure TypeScript business rules (no I/O) — money, discount, loyalty, sale calculation
 packages/sync-client  The phone's offline brain (no UI): queue, local cache, LocalShop (billing), SyncClient, HttpTransport
 packages/pos-kit      Phone app logic without UI: cart, receipt (+ESC/POS), login session, payment plan, rupee parsing
-apps/pos        Expo (React Native) Android app: screens only, see docs/POS-APP.md
+apps/pos        Expo (React Native) Android app: staff/cashier screens AND the customer ordering screens (under src/app/(customer)/), see docs/POS-APP.md
 apps/api        Fastify HTTP API on PostgreSQL (SQL migrations). Auth, items/stock, billing, udhaar, loyalty, purchase limits. For a VPS.
 apps/api-php    The SAME API in PHP 8.1+ on MySQL/MariaDB, no Composer needed. For normal (shared) hosting.
+apps/web        React + Vite web admin (the dashboard the shop owner/admin uses in a browser)
 docs            DEPLOY-HOSTINGER.md (VPS/Easypanel), DEPLOY-HOSTINGER-SHARED.md (shared hosting), design/ (early drafts)
 ```
-
-Planned: `apps/customer` (customer ordering app),
-`apps/admin` (React + Vite web admin).
 
 ## Run
 
