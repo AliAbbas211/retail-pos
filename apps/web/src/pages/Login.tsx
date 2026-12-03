@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { SessionError } from '@retail-pos/pos-kit';
 import { useApp } from '../lib/app';
+import { Icon } from '../lib/icons';
 import { useLang } from '../lib/i18n';
 
 export default function Login() {
@@ -32,7 +33,12 @@ export default function Login() {
   return (
     <div className="login-wrap">
       <form className="login-card" onSubmit={submit}>
-        <h1>Retail POS — Admin</h1>
+        <h1>
+          <span className="brand-mark">
+            <Icon name="logo" size={19} />
+          </span>
+          Retail POS — Admin
+        </h1>
         <div className="field">
           <label>{t('login.loginLabel')}</label>
           <input value={identifier} onChange={(e) => setIdentifier(e.target.value)} autoFocus style={{ width: '100%' }} />

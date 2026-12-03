@@ -4,9 +4,36 @@ import type { SalesReportView } from '@retail-pos/sync-client';
 import { useApp } from '../lib/app';
 import { downloadCsv } from '../lib/download';
 import { errorText } from '../lib/errors';
+import { Icon, type IconName } from '../lib/icons';
 import { useLang } from '../lib/i18n';
 
 const rupees = (paisa: number) => (paisa / 100).toFixed(2);
+
+function StatCard({
+  icon,
+  tint,
+  label,
+  value,
+  valueColor,
+}: {
+  icon: IconName;
+  tint: 'primary' | 'ok' | 'danger' | 'neutral';
+  label: string;
+  value: string;
+  valueColor?: string;
+}) {
+  return (
+    <div className="stat">
+      <span className={`stat-icon stat-icon-${tint}`}>
+        <Icon name={icon} size={18} />
+      </span>
+      <div className="label">{label}</div>
+      <div className="value" style={valueColor ? { color: valueColor } : undefined}>
+        {value}
+      </div>
+    </div>
+  );
+}
 
 type RangeKey = 'today' | 'week';
 
@@ -102,6 +129,7 @@ export default function Dashboard() {
         </div>
         {data ? (
           <button className="btn btn-secondary" onClick={exportCsv}>
+            <Icon name="download" size={15} />
             {t('dashboard.exportButton')}
           </button>
         ) : null}
@@ -113,24 +141,16 @@ export default function Dashboard() {
       {data ? (
         <>
           <div className="stat-row" style={{ marginBottom: 20 }}>
-            <div className="stat">
-              <div className="label">{t('dashboard.netSale')}</div>
-              <div className="value">{formatRs(data.sales.totals.netSales)}</div>
-            </div>
-            <div className="stat">
-              <div className="label">{t('common.profit')}</div>
-              <div className="value" style={{ color: data.sales.totals.profit >= 0 ? 'var(--ok)' : 'var(--danger)' }}>
-                {formatRs(data.sales.totals.profit)}
-              </div>
-            </div>
-            <div className="stat">
-              <div className="label">{t('common.bills')}</div>
-              <div className="value">{data.sales.totals.bills}</div>
-            </div>
-            <div className="stat">
-              <div className="label">{t('dashboard.avgBill')}</div>
-              <div className="value">{formatRs(data.sales.totals.averageBill)}</div>
-            </div>
+            <StatCard icon="trending-up" tint="primary" label={t('dashboard.netSale')} value={formatRs(data.sales.totals.netSales)} />
+            <StatCard
+              icon="percent"
+              tint={data.sales.totals.profit >= 0 ? 'ok' : 'danger'}
+              label={t('common.profit')}
+              value={formatRs(data.sales.totals.profit)}
+              valueColor={data.sales.totals.profit >= 0 ? 'var(--ok)' : 'var(--danger)'}
+            />
+            <StatCard icon="receipt" tint="neutral" label={t('common.bills')} value={String(data.sales.totals.bills)} />
+            <StatCard icon="clock" tint="neutral" label={t('dashboard.avgBill')} value={formatRs(data.sales.totals.averageBill)} />
           </div>
 
           <div className="card">
