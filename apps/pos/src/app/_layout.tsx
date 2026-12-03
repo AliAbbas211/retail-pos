@@ -8,6 +8,7 @@ import { Frame } from '../components/Frame';
 import { AppProvider, useApp } from '../lib/app-state';
 import { LangProvider, useLang } from '../lib/i18n';
 import { STRINGS } from '../lib/strings';
+import { CustomerAppProvider, useCustomerApp } from '../lib/customer/app-state';
 import { colors, fonts } from '../theme';
 
 SplashScreen.preventAutoHideAsync();
@@ -22,7 +23,9 @@ const header = {
 
 function Routes() {
   const { signedIn } = useApp();
+  const customerApp = useCustomerApp();
   const { t } = useLang();
+  const anonymous = !signedIn && !customerApp.signedIn;
   return (
     <Stack screenOptions={header}>
       <Stack.Protected guard={signedIn}>
@@ -47,8 +50,16 @@ function Routes() {
         <Stack.Screen name="edit-item" options={{ title: t('stack.editItem') }} />
         <Stack.Screen name="scan" options={{ title: t('stack.scan'), presentation: 'modal' }} />
       </Stack.Protected>
-      <Stack.Protected guard={!signedIn}>
+      <Stack.Protected guard={!signedIn && customerApp.signedIn}>
+        <Stack.Screen name="(customer)/(tabs)" options={{ headerShown: false }} />
+        <Stack.Screen name="(customer)/product/[id]" options={{ title: t('stack.customerProduct') }} />
+        <Stack.Screen name="(customer)/cart" options={{ title: t('stack.customerCart') }} />
+        <Stack.Screen name="(customer)/order/[id]" options={{ title: t('stack.customerOrder') }} />
+      </Stack.Protected>
+      <Stack.Protected guard={anonymous}>
+        <Stack.Screen name="index" options={{ headerShown: false }} />
         <Stack.Screen name="login" options={{ headerShown: false }} />
+        <Stack.Screen name="customer-register" options={{ title: t('stack.customerRegister') }} />
       </Stack.Protected>
     </Stack>
   );
@@ -83,10 +94,18 @@ export default function RootLayout() {
           </View>
         }
       >
-        <LangProvider dict={STRINGS}>
-          <StatusBar style="light" />
-          <Routes />
-        </LangProvider>
+        <CustomerAppProvider
+          fallback={
+            <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.green }}>
+              <ActivityIndicator size="large" color={colors.primary} />
+            </View>
+          }
+        >
+          <LangProvider dict={STRINGS}>
+            <StatusBar style="light" />
+            <Routes />
+          </LangProvider>
+        </CustomerAppProvider>
       </AppProvider>
     </Frame>
   );

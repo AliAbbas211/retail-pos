@@ -79,6 +79,7 @@ export const STRINGS: Dictionary = {
   'login.loginButton': { ur: 'Login', en: 'Login' },
   'login.hideServer': { ur: 'Server chhupayein', en: 'Hide server' },
   'login.showServer': { ur: 'Server badlein', en: 'Change server' },
+  'login.customerLogin': { ur: 'Customer hain? Yahan se order karein', en: 'Customer? Order from here' },
 
   // ---- home (Bill screen, (tabs)/index.tsx) ----
   'home.decrease': { ur: 'Kam karein', en: 'Decrease' },
@@ -444,6 +445,10 @@ export const STRINGS: Dictionary = {
   'tabs.more': { ur: 'Aur', en: 'More' },
 
   // ---- stack (header titles) ----
+  'stack.customerProduct': { ur: 'Item', en: 'Item' },
+  'stack.customerCart': { ur: 'Cart', en: 'Cart' },
+  'stack.customerOrder': { ur: 'Order', en: 'Order' },
+  'stack.customerRegister': { ur: 'Register', en: 'Register' },
   'stack.checkout': { ur: 'Checkout', en: 'Checkout' },
   'stack.receipt': { ur: 'Receipt', en: 'Receipt' },
   'stack.pickItem': { ur: 'Item chunein', en: 'Pick item' },

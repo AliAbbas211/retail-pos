@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'expo-router';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { Button, Field, Ionicons, Message } from '../components/ui';
 import { useApp } from '../lib/app-state';
@@ -52,6 +53,11 @@ export default function Login() {
           <Pressable onPress={() => setShowServer((v) => !v)} style={{ alignSelf: 'center', padding: space.lg }}>
             <Text style={{ color: colors.muted, fontSize: 14 }}>{showServer ? t('login.hideServer') : t('login.showServer')}</Text>
           </Pressable>
+          <Link href="/" asChild>
+            <Pressable style={{ alignSelf: 'center', padding: space.sm }}>
+              <Text style={{ color: colors.muted, fontSize: 13 }}>{t('login.customerLogin')}</Text>
+            </Pressable>
+          </Link>
         </View>
       </ScrollView>
     </KeyboardAvoidingView>
