@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
 import { cartReducer, emptyCart, type CartAction, type CartState } from '@retail-pos/pos-kit';
-import type { KeyValueStore } from '@retail-pos/sync-client';
+import { MemoryStore, type KeyValueStore } from '@retail-pos/sync-client';
 import { Api } from './api';
 import { CustomerSession, type CustomerAccount } from './session';
 import { customerStore } from './scoped-storage';
@@ -53,9 +53,19 @@ export function CustomerAppProvider({ children, fallback }: { children: ReactNod
 
   useEffect(() => {
     let cancelled = false;
-    createCore(customerStore).then((c) => {
-      if (!cancelled) setCore(c);
-    });
+    // Same safety net as the staff AppProvider: if the real store ever fails to
+    // initialize, fall back to an in-memory store rather than leaving the whole
+    // app (staff screens included, since this provider wraps the entire tree)
+    // stuck on the loading fallback forever.
+    createCore(customerStore)
+      .catch(() => createCore(new MemoryStore()))
+      .then((c) => {
+        if (!cancelled) setCore(c);
+      })
+      .catch((err: unknown) => {
+        // eslint-disable-next-line no-console
+        console.error('Failed to initialize customer app core', err);
+      });
     return () => {
       cancelled = true;
     };

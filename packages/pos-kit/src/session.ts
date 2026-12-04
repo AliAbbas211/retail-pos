@@ -13,7 +13,7 @@ export interface SessionUser {
   [more: string]: unknown;
 }
 
-export type SessionErrorCode = 'VALIDATION_FAILED' | 'INVALID_CREDENTIALS' | 'ACCOUNT_LOCKED' | 'NETWORK' | 'SERVER';
+export type SessionErrorCode = 'VALIDATION_FAILED' | 'INVALID_CREDENTIALS' | 'ACCOUNT_LOCKED' | 'TOO_MANY_ATTEMPTS' | 'NETWORK' | 'SERVER';
 
 export class SessionError extends Error {
   constructor(public readonly code: SessionErrorCode) {
@@ -100,6 +100,7 @@ export class Session {
       if (body.error === 'ACCOUNT_LOCKED') throw new SessionError('ACCOUNT_LOCKED');
       if (body.error === 'INVALID_CREDENTIALS') throw new SessionError('INVALID_CREDENTIALS');
       if (body.error === 'VALIDATION_FAILED') throw new SessionError('VALIDATION_FAILED');
+      if (body.error === 'TOO_MANY_ATTEMPTS') throw new SessionError('TOO_MANY_ATTEMPTS');
       throw new SessionError('SERVER');
     }
     if (typeof body.token !== 'string' || !body.user || typeof body.user !== 'object') throw new SessionError('SERVER');

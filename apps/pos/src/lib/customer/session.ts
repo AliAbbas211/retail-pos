@@ -11,7 +11,15 @@ export interface CustomerAccount {
   [more: string]: unknown;
 }
 
-export type SessionErrorCode = 'VALIDATION_FAILED' | 'PHONE_TAKEN' | 'INVALID_CREDENTIALS' | 'NETWORK' | 'SERVER';
+export type SessionErrorCode =
+  | 'VALIDATION_FAILED'
+  | 'PHONE_TAKEN'
+  | 'BRANCH_NOT_FOUND'
+  | 'INVALID_CREDENTIALS'
+  | 'ACCOUNT_LOCKED'
+  | 'TOO_MANY_ATTEMPTS'
+  | 'NETWORK'
+  | 'SERVER';
 
 export class SessionError extends Error {
   constructor(
@@ -91,7 +99,15 @@ export class CustomerSession {
     if (!res.ok) {
       const code = typeof parsed.error === 'string' ? parsed.error : 'SERVER';
       const details = Array.isArray(parsed.details) ? (parsed.details as string[]) : [];
-      if (code === 'PHONE_TAKEN' || code === 'INVALID_CREDENTIALS' || code === 'VALIDATION_FAILED') throw new SessionError(code, details);
+      if (
+        code === 'PHONE_TAKEN' ||
+        code === 'BRANCH_NOT_FOUND' ||
+        code === 'INVALID_CREDENTIALS' ||
+        code === 'ACCOUNT_LOCKED' ||
+        code === 'VALIDATION_FAILED' ||
+        code === 'TOO_MANY_ATTEMPTS'
+      )
+        throw new SessionError(code, details);
       throw new SessionError('SERVER');
     }
     if (typeof parsed.token !== 'string' || !parsed.account || typeof parsed.account !== 'object') throw new SessionError('SERVER');

@@ -74,6 +74,12 @@ describe('CustomerSession.register', () => {
     const s = await CustomerSession.load(memoryStore(), { baseUrl: 'https://api.test', fetch });
     await expect(s.register('b1', 'Ali', '0300', 'pw')).rejects.toMatchObject({ code: 'PHONE_TAKEN' });
   });
+
+  it('maps BRANCH_NOT_FOUND from the server (a wrong/mistyped shop code), instead of a generic SERVER error', async () => {
+    const fetch = vi.fn().mockResolvedValue(okResponse({ error: 'BRANCH_NOT_FOUND' }, 404));
+    const s = await CustomerSession.load(memoryStore(), { baseUrl: 'https://api.test', fetch });
+    await expect(s.register('wrong-code', 'Ali', '0300', 'pw')).rejects.toMatchObject({ code: 'BRANCH_NOT_FOUND' });
+  });
 });
 
 describe('CustomerSession.login', () => {
@@ -90,8 +96,18 @@ describe('CustomerSession.login', () => {
     await expect(s.login('0300', 'wrong')).rejects.toMatchObject({ code: 'INVALID_CREDENTIALS' });
   });
 
-  it('maps an unrecognized error code to SERVER', async () => {
-    const fetch = vi.fn().mockResolvedValue(okResponse({ error: 'ACCOUNT_LOCKED' }, 429));
+  it('maps ACCOUNT_LOCKED and TOO_MANY_ATTEMPTS from the server, instead of a generic SERVER error', async () => {
+    const fetch = vi.fn().mockResolvedValue(okResponse({ error: 'ACCOUNT_LOCKED' }, 423));
+    const s = await CustomerSession.load(memoryStore(), { baseUrl: 'https://api.test', fetch });
+    await expect(s.login('0300', 'pw')).rejects.toMatchObject({ code: 'ACCOUNT_LOCKED' });
+
+    fetch.mockResolvedValue(okResponse({ error: 'TOO_MANY_ATTEMPTS' }, 429));
+    const s2 = await CustomerSession.load(memoryStore(), { baseUrl: 'https://api.test', fetch });
+    await expect(s2.login('0300', 'pw')).rejects.toMatchObject({ code: 'TOO_MANY_ATTEMPTS' });
+  });
+
+  it('still maps a genuinely unrecognized error code to SERVER', async () => {
+    const fetch = vi.fn().mockResolvedValue(okResponse({ error: 'SOMETHING_WEIRD' }, 418));
     const s = await CustomerSession.load(memoryStore(), { baseUrl: 'https://api.test', fetch });
     await expect(s.login('0300', 'pw')).rejects.toMatchObject({ code: 'SERVER' });
   });

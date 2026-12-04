@@ -67,6 +67,12 @@ describe('Session', () => {
     expect(s.token()).toBeUndefined();
   });
 
+  it('knows when the IP has been throttled for too many attempts, instead of calling it a server problem', async () => {
+    const s = await make();
+    reply = () => ({ status: 429, body: { error: 'TOO_MANY_ATTEMPTS' } });
+    expect(await fail(s.login('a', 'b'))).toBe('TOO_MANY_ATTEMPTS');
+  });
+
   it('says NETWORK when there is no internet and SERVER when the server is broken', async () => {
     const s = await make();
     reply = () => new TypeError('Network request failed');
