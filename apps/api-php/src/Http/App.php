@@ -430,6 +430,10 @@ final class App
         ]);
 
         // ---------------------------------------------------------------- customer app: self-service login
+        // Open to everyone (no account yet): lets the registration screen show a shop picker
+        // instead of asking a brand-new customer to type a branch ID they have no way of knowing.
+        $this->route('GET', '/branches', null, fn () => $this->db->all('SELECT id, name FROM branches ORDER BY name'));
+
         $this->route('POST', '/customer-auth/register', null, function ($r, $p, $s, $b) {
             $account = $this->customerAuth->register($b['branchId'], $b);
             $token = Jwt::sign(['sub' => $account['id']], $this->jwtSecret, $this->tokenHours * 3600, ($this->now)()->getTimestamp());

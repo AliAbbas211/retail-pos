@@ -53,6 +53,13 @@ final class AppTest extends TestCase
         $this->assertSame([200, ['status' => 'ok']], $this->call('GET', '/health'));
     }
 
+    public function testBranchesIsOpenAndListsBranchesForTheShopPicker(): void
+    {
+        [$status, $body] = $this->call('GET', '/branches');
+        $this->assertSame(200, $status);
+        $this->assertSame([['id' => 'b1', 'name' => 'Main']], $body);
+    }
+
     public function testUnknownPathIs404AndWrongMethodIs405(): void
     {
         $this->assertSame(404, $this->call('GET', '/nope')[0]);
