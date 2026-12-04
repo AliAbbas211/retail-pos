@@ -26,6 +26,9 @@ export const STRINGS: Dictionary = {
   // ---- register ----
   'register.title': { ur: 'Naya account banayein', en: 'Create an account' },
   'register.branchId': { ur: 'Dukaan ka code', en: 'Shop code' },
+  'register.loadingShops': { ur: 'Dukaanein load ho rahi hain...', en: 'Loading shops...' },
+  'register.chooseShop': { ur: 'Apni dukaan chunein', en: 'Choose your shop' },
+  'register.shop': { ur: 'Dukaan', en: 'Shop' },
   'register.name': { ur: 'Aapka naam', en: 'Your name' },
   'register.phone': { ur: 'Phone number', en: 'Phone number' },
   'register.password': { ur: 'Password (kam az kam 8 huroof)', en: 'Password (at least 8 characters)' },
