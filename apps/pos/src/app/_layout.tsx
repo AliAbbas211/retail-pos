@@ -5,6 +5,7 @@ import { ActivityIndicator, View } from 'react-native';
 import { PlusJakartaSans_500Medium, PlusJakartaSans_600SemiBold, PlusJakartaSans_700Bold, PlusJakartaSans_800ExtraBold, useFonts } from '@expo-google-fonts/plus-jakarta-sans';
 import * as SplashScreen from 'expo-splash-screen';
 import { Frame } from '../components/Frame';
+import { ErrorBoundary } from '../components/ErrorBoundary';
 import { AppProvider, useApp } from '../lib/app-state';
 import { LangProvider, useLang } from '../lib/i18n';
 import { STRINGS } from '../lib/strings';
@@ -86,6 +87,7 @@ export default function RootLayout() {
   if (!ready) return null;
 
   return (
+    <ErrorBoundary>
     <Frame>
       <AppProvider
         fallback={
@@ -108,5 +110,6 @@ export default function RootLayout() {
         </CustomerAppProvider>
       </AppProvider>
     </Frame>
+    </ErrorBoundary>
   );
 }
