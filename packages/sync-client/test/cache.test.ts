@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_LOYALTY_CONFIG } from '@retail-pos/core';
 import { LocalCache, MemoryStore, type CustomerSnapshot, type OutboxOp, type ProductSnapshot, type PullResponse } from '../src';
 
@@ -114,5 +114,92 @@ describe('what the cashier sees while bills are still waiting', () => {
     expect(cache.byBarcode('nope')).toBeUndefined();
     expect(cache.search('surf').map((p) => p.id)).toEqual(['c']);
     expect(cache.search('  ')).toEqual([]);
+  });
+});
+
+describe('storage: bucketed, not one giant blob', () => {
+  // A single phone can accumulate thousands of products/customers over months of real use. Storing
+  // everything as one JSON blob meant any save re-serialized the WHOLE dataset, which on a full resync
+  // (e.g. a cashier's phone switching branches) could block the JS thread for minutes -- looking exactly
+  // like a crash. These tests guard the fix: a normal save only touches what actually changed, a full
+  // resync is still correct but spreads the work (and a damaged bucket never takes down the rest).
+
+  it('an incremental pull only writes the buckets whose products actually changed', async () => {
+    await cache.applyPull(pull({ products: [product('a', 5), product('zzz-far-away-id', 3)] }));
+    const setSpy = vi.spyOn(store, 'set');
+    await cache.applyPull(pull({ full: false, cursor: '9', products: [product('a', 6)] }));
+    const writtenProductKeys = setSpy.mock.calls.map(([key]) => key).filter((k) => k.startsWith('cache:p:'));
+    // Only the bucket 'a' lives in was rewritten -- not every bucket, and not 'zzz-far-away-id''s bucket.
+    expect(writtenProductKeys.length).toBeLessThanOrEqual(1);
+  });
+
+  it('a full pull replaces everything and is still correct even though every bucket is touched', async () => {
+    const many = Array.from({ length: 200 }, (_, i) => product(`p${i}`, i));
+    await cache.applyPull(pull({ products: many }));
+    expect(cache.products()).toHaveLength(200);
+    expect(cache.product('p0')?.onHand).toBe(0);
+    expect(cache.product('p150')?.onHand).toBe(150);
+
+    const again = await LocalCache.load(store);
+    expect(again.products()).toHaveLength(200);
+    expect(again.product('p199')?.onHand).toBe(199);
+  });
+
+  it('upsertProduct and upsertCustomer survive a restart even as the very first save ever made', async () => {
+    const fresh = new MemoryStore();
+    const c = await LocalCache.load(fresh);
+    await c.upsertProduct(product('new-item', 2));
+    await c.upsertCustomer(customer('new-cust', 0));
+    const reloaded = await LocalCache.load(fresh);
+    expect(reloaded.product('new-item')?.onHand).toBe(2);
+    expect(reloaded.customer('new-cust')).toBeDefined();
+  });
+
+  it('migrates an existing phone from the old single-blob format without losing anything', async () => {
+    const legacyStore = new MemoryStore();
+    const legacyData = {
+      cursor: '42',
+      lastSyncedAt: '2026-01-01T00:00:00Z',
+      products: { a: product('a', 7), b: product('b', 1) },
+      customers: { c1: customer('c1', 300) },
+      loyalty: DEFAULT_LOYALTY_CONFIG,
+    };
+    await legacyStore.set('cache', JSON.stringify(legacyData));
+
+    const migrated = await LocalCache.load(legacyStore);
+    expect(migrated.product('a')?.onHand).toBe(7);
+    expect(migrated.customer('c1')?.udhaarBalance).toBe(300);
+    expect(migrated.cursor()).toBe('42');
+    // The old blob is retired so it is never re-read (and never re-migrated) again.
+    expect(await legacyStore.get('cache')).toBe('');
+
+    const again = await LocalCache.load(legacyStore);
+    expect(again.product('a')?.onHand).toBe(7);
+    expect(again.customer('c1')?.udhaarBalance).toBe(300);
+  });
+
+  it('a damaged bucket is skipped without losing the other buckets', async () => {
+    // Enough products, spread across ids, that they land in more than one of the 16 buckets.
+    const many = Array.from({ length: 30 }, (_, i) => product(`item-${i}`, i));
+    await cache.applyPull(pull({ products: many }));
+
+    // Corrupt one non-empty bucket directly in the store, as if a write had been interrupted.
+    let nonEmptyBuckets = 0;
+    let bucketToCorrupt = -1;
+    for (let b = 0; b < 16; b++) {
+      const raw = await store.get(`cache:p:${b}`);
+      if (raw && raw !== '{}') {
+        nonEmptyBuckets++;
+        if (bucketToCorrupt === -1) bucketToCorrupt = b;
+      }
+    }
+    expect(nonEmptyBuckets).toBeGreaterThan(1); // otherwise this test would not prove anything
+    await store.set(`cache:p:${bucketToCorrupt}`, '{not json');
+
+    const reloaded = await LocalCache.load(store);
+    // The damaged bucket comes back empty, but every other bucket still loads fine -- the whole
+    // dataset is not wiped out by one damaged bucket, and most products survive.
+    expect(reloaded.products().length).toBeGreaterThan(0);
+    expect(reloaded.products().length).toBeLessThan(30);
   });
 });
