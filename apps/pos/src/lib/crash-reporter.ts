@@ -18,17 +18,27 @@ const g = global as unknown as {
   };
 };
 
-if (g.ErrorUtils) {
-  const original = g.ErrorUtils.getGlobalHandler?.();
-  g.ErrorUtils.setGlobalHandler((error: Error, isFatal) => {
-    try {
-      const message = `${isFatal ? '[FATAL]' : '[ERROR]'} ${error.name}: ${error.message}\n\n${error.stack ?? '(no stack)'}`;
-      // eslint-disable-next-line no-console
-      console.error('Uncaught global error', error);
-      Alert.alert('Crash caught', message.slice(0, 3000));
-    } catch {
-      // The alert itself must never throw; if it does there is nothing more we can do here.
-    }
-    original?.(error, isFatal);
-  });
+// Everything here is wrapped defensively: this file's whole job is to make crashes visible, so it
+// must never itself become a new way for the app to crash before anything else even runs.
+try {
+  if (g.ErrorUtils) {
+    const original = g.ErrorUtils.getGlobalHandler?.();
+    g.ErrorUtils.setGlobalHandler((error: Error, isFatal) => {
+      try {
+        const message = `${isFatal ? '[FATAL]' : '[ERROR]'} ${error?.name}: ${error?.message}\n\n${error?.stack ?? '(no stack)'}`;
+        // eslint-disable-next-line no-console
+        console.error('Uncaught global error', error);
+        Alert.alert('Crash caught', message.slice(0, 3000));
+      } catch {
+        // The alert itself must never throw; if it does there is nothing more we can do here.
+      }
+      try {
+        original?.(error, isFatal);
+      } catch {
+        // Ignore: calling through to the original handler is best-effort.
+      }
+    });
+  }
+} catch {
+  // Setting up the handler itself must never be the thing that crashes the app.
 }

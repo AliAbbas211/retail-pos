@@ -85,7 +85,17 @@ export default function RootLayout() {
     if (ready) void SplashScreen.hideAsync();
   }, [ready]);
 
-  if (!ready) return null;
+  if (!ready) {
+    // A plain `return null` here is visually identical to a silent crash (both are a blank white
+    // screen, since no splash image/color is configured) -- there was no way to tell "still
+    // loading fonts" apart from "something crashed before it could render anything". Showing a
+    // spinner on the app's own green makes those two cases look different on screen.
+    return (
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.green }}>
+        <ActivityIndicator size="large" color={colors.primary} />
+      </View>
+    );
+  }
 
   return (
     <ErrorBoundary>
