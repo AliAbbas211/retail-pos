@@ -151,6 +151,14 @@ export function AppProvider({ children, fallback }: { children: ReactNode; fallb
       if (report.status === 'AUTH_REQUIRED') await c.session.expired();
       setLastReport(report);
       return report;
+    } catch (err) {
+      // Sync runs on its own (every minute, and right after sign-in) with nothing awaiting it, so a
+      // throw here must never escape as an unhandled promise rejection -- that can freeze or kill the
+      // whole app with no on-screen error. Treat it the same as a bad SyncReport: nothing to show but
+      // "not synced", and the cashier can keep working offline and retry.
+      // eslint-disable-next-line no-console
+      console.error('Background sync failed', err);
+      return undefined;
     } finally {
       setSyncing(false);
       bump();
