@@ -35,6 +35,13 @@ const yieldToEventLoop = (): Promise<void> => new Promise((resolve) => setTimeou
 
 const emptyBuckets = <T>(n: number): Record<string, T>[] => Array.from({ length: n }, () => ({}) as Record<string, T>);
 
+// TEMPORARY DIAGNOSTIC: see the matching comment in apps/pos/src/lib/app-state.tsx. This is the exact code
+// the original (incorrect, or at least incomplete) freeze theory pointed at, so it gets the most detail.
+const bc = (msg: string) => {
+  // eslint-disable-next-line no-console
+  console.log(`[BC ${new Date().toISOString()}] ${msg}`);
+};
+
 interface Meta {
   cursor?: string;
   lastSyncedAt?: string;
@@ -72,10 +79,17 @@ export class LocalCache {
   private constructor(private readonly store: KeyValueStore) {}
 
   static async load(store: KeyValueStore): Promise<LocalCache> {
+    bc('cache.load: starting');
     const c = new LocalCache(store);
     const metaRaw = await store.get(META_KEY);
-    if (metaRaw) await c.loadBucketed(metaRaw);
-    else await c.loadLegacyOrEmpty();
+    if (metaRaw) {
+      bc('cache.load: meta key found, loading bucketed format');
+      await c.loadBucketed(metaRaw);
+    } else {
+      bc('cache.load: no meta key, trying legacy/empty path');
+      await c.loadLegacyOrEmpty();
+    }
+    bc('cache.load: done');
     return c;
   }
 
@@ -97,7 +111,11 @@ export class LocalCache {
   /** A phone updating from the old single-blob format: read it once, redistribute into buckets, and retire it. */
   private async loadLegacyOrEmpty(): Promise<void> {
     const raw = await this.store.get(LEGACY_KEY);
-    if (!raw) return;
+    if (!raw) {
+      bc('cache.load: no legacy blob either, starting empty');
+      return;
+    }
+    bc(`cache.load: legacy blob found, length=${raw.length} chars, JSON.parse starting`);
     try {
       const p = JSON.parse(raw) as Partial<{
         cursor: string;
@@ -106,13 +124,19 @@ export class LocalCache {
         customers: Record<string, CustomerSnapshot>;
         loyalty: LoyaltyConfig;
       }>;
+      bc('cache.load: legacy blob JSON.parse done');
       if (!p || typeof p !== 'object' || !p.products || !p.customers) return;
+      bc(
+        `cache.load: migrating legacy blob, products=${Object.keys(p.products).length} customers=${Object.keys(p.customers).length}`,
+      );
       this.meta = { cursor: p.cursor, lastSyncedAt: p.lastSyncedAt, loyalty: p.loyalty ?? DEFAULT_LOYALTY_CONFIG };
       for (const [id, product] of Object.entries(p.products)) this.products_[bucketOf(id, BUCKETS)]![id] = product;
       for (const [id, customer] of Object.entries(p.customers)) this.customers_[bucketOf(id, BUCKETS)]![id] = customer;
       this.markAllDirty();
+      bc('cache.load: legacy migration in-memory done, saving buckets');
       await this.save();
       await this.store.set(LEGACY_KEY, ''); // retire the old blob now that everything lives in buckets
+      bc('cache.load: legacy migration complete, old blob cleared');
     } catch {
       // a damaged legacy blob: start empty, same as the old behaviour
     }
@@ -127,18 +151,31 @@ export class LocalCache {
   }
 
   private async save(): Promise<void> {
+    bc(
+      `cache.save: starting, dirty products=${this.dirtyProductBuckets.size} customers=${this.dirtyCustomerBuckets.size} metaDirty=${this.metaDirty}`,
+    );
     if (this.metaDirty) {
       await this.store.set(META_KEY, JSON.stringify(this.meta));
       this.metaDirty = false;
     }
-    await this.persistDirty(this.dirtyProductBuckets, productKey, this.products_);
-    await this.persistDirty(this.dirtyCustomerBuckets, customerKey, this.customers_);
+    await this.persistDirty('products', this.dirtyProductBuckets, productKey, this.products_);
+    await this.persistDirty('customers', this.dirtyCustomerBuckets, customerKey, this.customers_);
+    bc('cache.save: done');
   }
 
-  private async persistDirty<T>(dirty: Set<number>, keyOf: (b: number) => string, buckets: Record<string, T>[]): Promise<void> {
+  private async persistDirty<T>(
+    label: string,
+    dirty: Set<number>,
+    keyOf: (b: number) => string,
+    buckets: Record<string, T>[],
+  ): Promise<void> {
     if (dirty.size === 0) return;
     for (const b of dirty) {
-      await this.store.set(keyOf(b), JSON.stringify(buckets[b]!));
+      const bucket = buckets[b]!;
+      const size = Object.keys(bucket).length;
+      bc(`cache.save: ${label} bucket ${b} stringify starting (${size} items)`);
+      await this.store.set(keyOf(b), JSON.stringify(bucket));
+      bc(`cache.save: ${label} bucket ${b} stringify + store.set done`);
       await yieldToEventLoop();
     }
     dirty.clear();
@@ -167,6 +204,7 @@ export class LocalCache {
   }
 
   async applyPull(p: PullResponse): Promise<void> {
+    bc(`cache.applyPull: starting, full=${p.full} products=${p.products.length} customers=${p.customers.length}`);
     if (p.full) {
       this.products_ = emptyBuckets(BUCKETS);
       this.customers_ = emptyBuckets(BUCKETS);
@@ -184,7 +222,9 @@ export class LocalCache {
     }
     this.meta = { ...this.meta, loyalty: p.loyalty, cursor: p.cursor, lastSyncedAt: p.serverTime };
     this.metaDirty = true;
+    bc('cache.applyPull: in-memory buckets updated, calling save()');
     await this.save();
+    bc('cache.applyPull: done');
   }
 
   /** An item the phone just created: usable at once, before the next sync brings it back. */

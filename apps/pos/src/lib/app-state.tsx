@@ -54,6 +54,16 @@ export interface Core {
 
 const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 
+// TEMPORARY DIAGNOSTIC: a staff-login freeze is still being reported after the LocalCache rewrite that was
+// meant to fix it, so we don't yet know where execution actually stops. These breadcrumbs are cheap,
+// synchronous console.log calls (never stripped from release builds, see babel.config.js) printed at every
+// major step of login -> sync -> cache-save; grep a fresh bug report's logcat for "[BC " and the last line
+// printed is where the freeze happens. Remove once the real cause is found and fixed.
+const bc = (msg: string) => {
+  // eslint-disable-next-line no-console
+  console.log(`[BC ${new Date().toISOString()}] ${msg}`);
+};
+
 async function createCore(store: KeyValueStore): Promise<Core> {
   const apiUrl = (await store.get('api-url')) || DEFAULT_API_URL;
   const [session, outbox, cache, profile] = await Promise.all([
@@ -145,11 +155,14 @@ export function AppProvider({ children, fallback }: { children: ReactNode; fallb
   const syncNow = useCallback(async (manual = false) => {
     const c = coreRef.current;
     if (!c || !c.session.token()) return undefined;
+    bc(`syncNow: starting (manual=${manual})`);
     setSyncing(true);
     try {
       const report = await c.client.sync({ force: manual });
+      bc(`syncNow: client.sync() returned, status=${report.status} pulled=${report.pulled}`);
       if (report.status === 'AUTH_REQUIRED') await c.session.expired();
       setLastReport(report);
+      bc('syncNow: done');
       return report;
     } catch (err) {
       // Sync runs on its own (every minute, and right after sign-in) with nothing awaiting it, so a
@@ -194,19 +207,27 @@ export function AppProvider({ children, fallback }: { children: ReactNode; fallb
       receipt,
       setReceipt,
       async login(identifier, password) {
+        bc('login: starting');
         const previous = await core.store.get('branch');
+        bc(`login: previous branch on phone = ${previous ?? '(none)'}`);
         const user = await core.session.login(identifier, password);
+        bc(`login: session.login() returned, branchId=${user.branchId}`);
         if (previous && previous !== user.branchId) {
+          bc('login: branch mismatch detected');
           // Another shop's phone data must never be mixed in: refuse while bills are waiting, otherwise start fresh.
           if (core.outbox.pending().length > 0) {
+            bc('login: outbox has pending bills, refusing switch');
             await core.session.logout();
             throw new Error('BRANCH_MISMATCH');
           }
+          bc('login: resetCursor() starting');
           await core.cache.resetCursor();
+          bc('login: resetCursor() done');
         }
         await core.store.set('branch', user.branchId);
         dispatch({ type: 'clear' });
         bump();
+        bc('login: done');
       },
       async logout() {
         await core.session.logout();
