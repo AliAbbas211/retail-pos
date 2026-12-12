@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_LOYALTY_CONFIG } from '@retail-pos/core';
 import { LocalCache, LocalShop, MemoryStore, Outbox } from '@retail-pos/sync-client';
 import { DEFAULT_SHOP_PROFILE, buildReceipt, loadShopProfile, saveShopProfile } from '../src';
@@ -113,6 +113,22 @@ describe('shop profile', () => {
   it('accepts 42 and 48 (80mm printers) as well as 32', async () => {
     await saveShopProfile(store, { shopName: 'X', address: '', phone: '', footer: '', paperWidth: 42 });
     expect((await loadShopProfile(store)).paperWidth).toBe(42);
+  });
+
+  it('a store.get that never resolves falls back to the default profile after a timeout instead of hanging app startup forever', async () => {
+    // loadShopProfile runs inside createCore()'s Promise.all alongside Session/Outbox/LocalCache loading
+    // -- a hung read here, most likely on a brand new device's very first read of this key, used to block
+    // the whole app's startup forever with nothing in the logs. Since a shop always has a safe default,
+    // this is handled by falling back rather than failing the whole startup over a missing profile.
+    vi.useFakeTimers();
+    try {
+      vi.spyOn(store, 'get').mockImplementation(() => new Promise(() => {}));
+      const settled = loadShopProfile(store);
+      await vi.advanceTimersByTimeAsync(8000);
+      await expect(settled).resolves.toEqual(DEFAULT_SHOP_PROFILE);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

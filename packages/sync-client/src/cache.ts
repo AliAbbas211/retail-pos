@@ -1,5 +1,6 @@
 import { DEFAULT_LOYALTY_CONFIG, type LoyaltyConfig } from '@retail-pos/core';
 import type { CustomerSnapshot, KeyValueStore, OutboxOp, ProductSnapshot, PullResponse } from './types';
+import { timedGet, timedSet } from './store-timeout';
 
 /** The old, single-blob storage format this replaces (kept only so an existing phone's data can be migrated once). */
 const LEGACY_KEY = 'cache';
@@ -32,39 +33,6 @@ const customerKey = (b: number) => `cache:c:${b}`;
 
 /** Gives the event loop (and so the UI, touch handling, and any crash alert) a chance to run between buckets. */
 const yieldToEventLoop = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
-
-/**
- * A single phone's native key-value storage (SQLite on Android) can, rarely, hang on one call forever --
- * no error, no resolve, nothing in the logs. Every save and load in this file used to `await` the store
- * directly, so that one hung call stopped sync (or even app startup) dead for good: the sync spinner never
- * clears, every later sync piles up behind the same stuck promise, and the screen is stuck with nothing
- * ever moving. This wraps every store call with a timeout so a hang surfaces as one failed sync (offline,
- * retried next minute) instead of as a permanently stuck app.
- */
-const STORE_OP_TIMEOUT_MS = 8000;
-class StoreTimeoutError extends Error {
-  constructor(op: string, key: string) {
-    super(`KeyValueStore.${op}(${key}) did not resolve within ${STORE_OP_TIMEOUT_MS}ms`);
-    this.name = 'StoreTimeoutError';
-  }
-}
-function withStoreTimeout<T>(promise: Promise<T>, op: string, key: string): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(() => reject(new StoreTimeoutError(op, key)), STORE_OP_TIMEOUT_MS);
-    promise.then(
-      (v) => {
-        clearTimeout(timer);
-        resolve(v);
-      },
-      (e: unknown) => {
-        clearTimeout(timer);
-        reject(e as Error);
-      },
-    );
-  });
-}
-const timedGet = (store: KeyValueStore, key: string) => withStoreTimeout(store.get(key), 'get', key);
-const timedSet = (store: KeyValueStore, key: string, value: string) => withStoreTimeout(store.set(key, value), 'set', key);
 
 const emptyBuckets = <T>(n: number): Record<string, T>[] => Array.from({ length: n }, () => ({}) as Record<string, T>);
 

@@ -1,4 +1,5 @@
 export * from './types';
+export * from './store-timeout';
 export * from './outbox';
 export * from './cache';
 export * from './cashbook';

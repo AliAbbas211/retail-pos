@@ -1,5 +1,5 @@
 import { can, type Permission, type Role } from '@retail-pos/core';
-import type { KeyValueStore } from '@retail-pos/sync-client';
+import { timedGet, timedSet, type KeyValueStore } from '@retail-pos/sync-client';
 
 const KEY = 'session';
 
@@ -44,7 +44,11 @@ export class Session {
 
   static async load(store: KeyValueStore, options: SessionOptions): Promise<Session> {
     const s = new Session(store, options);
-    const raw = await store.get(KEY);
+    // A hung native storage read here (store-timeout.ts) used to block app startup forever -- this runs
+    // inside createCore()'s Promise.all alongside Outbox/LocalCache/shop-profile loading, so one stuck
+    // read on any of them, most likely on a brand new device's very first read of a key, froze the whole
+    // app with nothing in the logs, looking exactly like a crash.
+    const raw = await timedGet(store, KEY);
     if (raw) {
       try {
         const p = JSON.parse(raw) as { token?: unknown; user?: unknown };
@@ -105,13 +109,13 @@ export class Session {
     }
     if (typeof body.token !== 'string' || !body.user || typeof body.user !== 'object') throw new SessionError('SERVER');
     this.saved = { token: body.token, user: body.user as SessionUser };
-    await this.store.set(KEY, JSON.stringify(this.saved));
+    await timedSet(this.store, KEY, JSON.stringify(this.saved));
     return this.saved.user;
   }
 
   async logout(): Promise<void> {
     this.saved = undefined;
-    await this.store.set(KEY, '');
+    await timedSet(this.store, KEY, '');
   }
 
   /** The server refused our token: same as signing out. */

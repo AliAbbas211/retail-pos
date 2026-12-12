@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryStore } from '@retail-pos/sync-client';
 import { Session, SessionError } from '../src';
 
@@ -127,5 +127,23 @@ describe('Session', () => {
   it('survives damaged saved data', async () => {
     await store.set('session', '{{{');
     expect((await make()).token()).toBeUndefined();
+  });
+
+  it('a store.get that never resolves fails Session.load after a timeout instead of hanging app startup forever', async () => {
+    // Session.load runs inside createCore()'s Promise.all alongside Outbox/LocalCache/shop-profile
+    // loading -- a hung read here, most likely on a brand new device's very first read of this key, used
+    // to block the whole app's startup forever with nothing in the logs (looking exactly like a crash).
+    vi.useFakeTimers();
+    try {
+      vi.spyOn(store, 'get').mockImplementation(() => new Promise(() => {}));
+      const settled = make().then(
+        () => 'resolved' as const,
+        () => 'rejected' as const,
+      );
+      await vi.advanceTimersByTimeAsync(8000);
+      await expect(settled).resolves.toBe('rejected');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

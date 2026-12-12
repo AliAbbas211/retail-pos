@@ -1,5 +1,5 @@
 import type { Paisa } from '@retail-pos/core';
-import type { KeyValueStore, PaymentMethod, Quote } from '@retail-pos/sync-client';
+import { timedGet, timedSet, type KeyValueStore, type PaymentMethod, type Quote } from '@retail-pos/sync-client';
 import type { ReceiptData } from './receipt';
 
 /** Receipt paper width in characters: 32 for a 58mm thermal printer, 42 or 48 for an 80mm one. */
@@ -26,7 +26,15 @@ export const DEFAULT_SHOP_PROFILE: ShopProfile = { shopName: 'My Shop', address:
 const KEY = 'shop-profile';
 
 export async function loadShopProfile(store: KeyValueStore): Promise<ShopProfile> {
-  const raw = await store.get(KEY);
+  // This always has a safe default, so a hung native storage read (store-timeout.ts) -- which otherwise
+  // would have blocked app startup forever, since this runs inside createCore()'s Promise.all -- is
+  // caught here and treated the same as "no profile saved yet" rather than left to freeze everything.
+  let raw: string | undefined;
+  try {
+    raw = await timedGet(store, KEY);
+  } catch {
+    return DEFAULT_SHOP_PROFILE;
+  }
   if (!raw) return DEFAULT_SHOP_PROFILE;
   try {
     const p = JSON.parse(raw) as Partial<ShopProfile>;
@@ -44,7 +52,7 @@ export async function loadShopProfile(store: KeyValueStore): Promise<ShopProfile
 }
 
 export async function saveShopProfile(store: KeyValueStore, profile: ShopProfile): Promise<void> {
-  await store.set(KEY, JSON.stringify(profile));
+  await timedSet(store, KEY, JSON.stringify(profile));
 }
 
 export interface BuildReceiptInput {

@@ -1,4 +1,4 @@
-import type { KeyValueStore } from '@retail-pos/sync-client';
+import { timedGet, timedSet, type KeyValueStore } from '@retail-pos/sync-client';
 
 const KEY = 'customer-session';
 
@@ -53,7 +53,13 @@ export class CustomerSession {
 
   static async load(store: KeyValueStore, options: SessionOptions): Promise<CustomerSession> {
     const s = new CustomerSession(store, options);
-    const raw = await store.get(KEY);
+    // A hung native storage read here (see packages/sync-client/src/store-timeout.ts) used to block
+    // CustomerAppProvider's core forever: it wraps the whole app, including the staff screens, so this
+    // one stuck call on a first-ever ("brand new device") read of this key left EVERYONE stuck on its
+    // loading fallback -- looking exactly like the app had crashed, with nothing in the logs. Timing it
+    // out lets the provider's existing error handling (fall back to an in-memory, signed-out session)
+    // actually run instead of waiting forever for a promise that was never going to settle.
+    const raw = await timedGet(store, KEY);
     if (raw) {
       try {
         const p = JSON.parse(raw) as { token?: unknown; account?: unknown };
@@ -117,20 +123,20 @@ export class CustomerSession {
   async register(branchId: string, name: string, phone: string, password: string): Promise<CustomerAccount> {
     if (!name.trim() || !phone.trim() || !password) throw new SessionError('VALIDATION_FAILED');
     this.saved = await this.post('/customer-auth/register', { branchId, name: name.trim(), phone: phone.trim(), password });
-    await this.store.set(KEY, JSON.stringify(this.saved));
+    await timedSet(this.store, KEY, JSON.stringify(this.saved));
     return this.saved.account;
   }
 
   async login(phone: string, password: string): Promise<CustomerAccount> {
     if (!phone.trim() || !password) throw new SessionError('VALIDATION_FAILED');
     this.saved = await this.post('/customer-auth/login', { phone: phone.trim(), password });
-    await this.store.set(KEY, JSON.stringify(this.saved));
+    await timedSet(this.store, KEY, JSON.stringify(this.saved));
     return this.saved.account;
   }
 
   async logout(): Promise<void> {
     this.saved = undefined;
-    await this.store.set(KEY, '');
+    await timedSet(this.store, KEY, '');
   }
 
   /** The server refused our token: same as signing out. */

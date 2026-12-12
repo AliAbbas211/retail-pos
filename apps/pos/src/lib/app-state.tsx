@@ -14,6 +14,8 @@ import {
   MemoryStore,
   Outbox,
   SyncClient,
+  timedGet,
+  timedSet,
   type KeyValueStore,
   type SyncReport,
 } from '@retail-pos/sync-client';
@@ -65,7 +67,9 @@ const bc = (msg: string) => {
 };
 
 async function createCore(store: KeyValueStore): Promise<Core> {
-  const apiUrl = (await store.get('api-url')) || DEFAULT_API_URL;
+  // See store-timeout.ts: a hung read here, most likely on a brand new device's very first read of this
+  // key, used to block the whole app's startup forever with nothing in the logs.
+  const apiUrl = (await timedGet(store, 'api-url')) || DEFAULT_API_URL;
   const [session, outbox, cache, profile] = await Promise.all([
     Session.load(store, { baseUrl: apiUrl, timeoutMs: 20_000 }),
     Outbox.load(store),
@@ -208,7 +212,10 @@ export function AppProvider({ children, fallback }: { children: ReactNode; fallb
       setReceipt,
       async login(identifier, password) {
         bc('login: starting');
-        const previous = await core.store.get('branch');
+        // On a brand new device this is the very first read of this key ever -- exactly the untested
+        // case a rare native-storage hang (store-timeout.ts) would hit, which previously left the login
+        // button spinning forever with no error, before the network login call even ran.
+        const previous = await timedGet(core.store, 'branch');
         bc(`login: previous branch on phone = ${previous ?? '(none)'}`);
         const user = await core.session.login(identifier, password);
         bc(`login: session.login() returned, branchId=${user.branchId}`);
@@ -224,7 +231,7 @@ export function AppProvider({ children, fallback }: { children: ReactNode; fallb
           await core.cache.resetCursor();
           bc('login: resetCursor() done');
         }
-        await core.store.set('branch', user.branchId);
+        await timedSet(core.store, 'branch', user.branchId);
         dispatch({ type: 'clear' });
         bump();
         bc('login: done');
@@ -235,7 +242,7 @@ export function AppProvider({ children, fallback }: { children: ReactNode; fallb
         bump();
       },
       async setApiUrl(url) {
-        await core.store.set('api-url', url.trim().replace(/\/+$/, ''));
+        await timedSet(core.store, 'api-url', url.trim().replace(/\/+$/, ''));
         setCore(await createCore(core.store));
       },
       async saveProfile(profile) {

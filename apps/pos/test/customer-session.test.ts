@@ -48,6 +48,25 @@ describe('CustomerSession.load', () => {
     const s = await CustomerSession.load(store, { baseUrl: 'https://api.test' });
     expect(s.token()).toBeUndefined();
   });
+
+  it('a store.get that never resolves fails CustomerSession.load after a timeout instead of hanging the whole app forever', async () => {
+    // CustomerAppProvider wraps the ENTIRE app, staff screens included, and only renders its children
+    // once this resolves. A hung native storage read here -- most likely on a brand new device's very
+    // first read of this key -- used to leave every screen stuck on the loading fallback forever, with
+    // nothing in the logs: indistinguishable from a crash.
+    vi.useFakeTimers();
+    try {
+      const hangingStore: KeyValueStore = { get: () => new Promise(() => {}), set: async () => {} };
+      const settled = CustomerSession.load(hangingStore, { baseUrl: 'https://api.test' }).then(
+        () => 'resolved' as const,
+        () => 'rejected' as const,
+      );
+      await vi.advanceTimersByTimeAsync(8000);
+      await expect(settled).resolves.toBe('rejected');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 describe('CustomerSession.register', () => {

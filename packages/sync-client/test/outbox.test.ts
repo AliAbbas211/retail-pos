@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryStore, Outbox, backoffMs, type PushResult, type WireOp } from '../src';
 
 let store: MemoryStore;
@@ -37,6 +37,25 @@ describe('enqueue', () => {
     const bad = new MemoryStore();
     await bad.set('outbox', 'not json');
     expect((await Outbox.load(bad, now)).pending()).toEqual([]);
+  });
+
+  it('a store.get that never resolves fails the load after a timeout instead of hanging app startup forever', async () => {
+    // Outbox.load runs inside createCore()'s Promise.all alongside Session/LocalCache/shop-profile
+    // loading -- a hung read here, most likely on a brand new device's very first read of this key, used
+    // to block the whole app's startup forever with nothing in the logs.
+    vi.useFakeTimers();
+    try {
+      const hanging = new MemoryStore();
+      vi.spyOn(hanging, 'get').mockImplementation(() => new Promise(() => {}));
+      const settled = Outbox.load(hanging, now).then(
+        () => 'resolved' as const,
+        () => 'rejected' as const,
+      );
+      await vi.advanceTimersByTimeAsync(8000);
+      await expect(settled).resolves.toBe('rejected');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
 import { cartReducer, emptyCart, type CartAction, type CartState } from '@retail-pos/pos-kit';
-import { MemoryStore, type KeyValueStore } from '@retail-pos/sync-client';
+import { MemoryStore, timedGet, timedSet, type KeyValueStore } from '@retail-pos/sync-client';
 import { Api } from './api';
 import { CustomerSession, type CustomerAccount } from './session';
 import { customerStore } from './scoped-storage';
@@ -15,7 +15,11 @@ interface Core {
 }
 
 async function createCore(store: KeyValueStore): Promise<Core> {
-  const apiUrl = (await store.get('api-url')) || DEFAULT_API_URL;
+  // See store-timeout.ts: a hung read here used to block this provider's `core` forever, and since this
+  // provider wraps the whole app (staff screens included), that showed up as an all-screens-blank app
+  // with no error -- most likely on a brand new device, whose very first read of this key is exactly the
+  // untested case a rare native-storage hang would hit.
+  const apiUrl = (await timedGet(store, 'api-url')) || DEFAULT_API_URL;
   const session = await CustomerSession.load(store, { baseUrl: apiUrl, timeoutMs: 20_000 });
   const api = new Api(apiUrl, () => session.token(), 20_000);
   return { store, apiUrl, session, api };
@@ -104,7 +108,7 @@ export function CustomerAppProvider({ children, fallback }: { children: ReactNod
         bump();
       },
       async setApiUrl(url) {
-        await core.store.set('api-url', url.trim().replace(/\/+$/, ''));
+        await timedSet(core.store, 'api-url', url.trim().replace(/\/+$/, ''));
         setCore(await createCore(core.store));
       },
     };

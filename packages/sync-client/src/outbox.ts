@@ -1,5 +1,6 @@
 import { MAX_SYNC_BATCH } from '@retail-pos/core';
 import type { KeyValueStore, OutboxOp, PushResult, WireOp } from './types';
+import { timedGet, timedSet } from './store-timeout';
 
 const KEY = 'outbox';
 const BASE_BACKOFF_MS = 5_000;
@@ -33,7 +34,9 @@ export class Outbox {
 
   static async load(store: KeyValueStore, now: () => Date = () => new Date()): Promise<Outbox> {
     const box = new Outbox(store, now);
-    const raw = await store.get(KEY);
+    // A hung native storage read here (store-timeout.ts) used to block app startup forever -- this runs
+    // inside createCore()'s Promise.all alongside Session/LocalCache/shop-profile loading.
+    const raw = await timedGet(store, KEY);
     if (raw) {
       try {
         const parsed: unknown = JSON.parse(raw);
@@ -46,7 +49,7 @@ export class Outbox {
   }
 
   private async save(): Promise<void> {
-    await this.store.set(KEY, JSON.stringify(this.ops));
+    await timedSet(this.store, KEY, JSON.stringify(this.ops));
   }
 
   async enqueue(op: WireOp): Promise<void> {
