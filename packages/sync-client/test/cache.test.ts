@@ -178,6 +178,28 @@ describe('storage: bucketed, not one giant blob', () => {
     expect(again.customer('c1')?.udhaarBalance).toBe(300);
   });
 
+  it('a store.set that never resolves fails the save after a timeout instead of hanging forever', async () => {
+    // A native storage call can, rarely, hang forever with no error (seen on a real phone: sync got stuck
+    // mid-save and never recovered). Before this fix there was nothing to stop that one hung call from
+    // blocking sync -- and so the sync spinner -- for good.
+    vi.useFakeTimers();
+    try {
+      const hanging = new MemoryStore();
+      const realSet = hanging.set.bind(hanging);
+      vi.spyOn(hanging, 'set').mockImplementation((key, value) => (key === 'cache:meta' ? new Promise<void>(() => {}) : realSet(key, value)));
+
+      const stuck = LocalCache.load(hanging).then((c) => c.applyPull(pull({ products: [product('a', 5)] })));
+      const settled = stuck.then(
+        () => 'resolved' as const,
+        () => 'rejected' as const,
+      );
+      await vi.advanceTimersByTimeAsync(8000);
+      await expect(settled).resolves.toBe('rejected');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('a damaged bucket is skipped without losing the other buckets', async () => {
     // Enough products, spread across ids, that they land in more than one of the 16 buckets.
     const many = Array.from({ length: 30 }, (_, i) => product(`item-${i}`, i));
