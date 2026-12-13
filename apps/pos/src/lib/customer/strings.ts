@@ -45,6 +45,21 @@ export const STRINGS: Dictionary = {
   'catalog.empty': { ur: 'Koi item nahi mila.', en: 'No items found.' },
   'catalog.outOfStock': { ur: 'Stock mein nahi', en: 'Out of stock' },
   'catalog.lowStock': { ur: 'Kam stock', en: 'Low stock' },
+  'catalog.seeAll': { ur: 'Sab dekhein', en: 'See all' },
+
+  // ---- category rail labels (shown on the home-screen category strip and section headers) ----
+  'category.all': { ur: 'Sab', en: 'All' },
+  'category.produce': { ur: 'Fruits & Sabzi', en: 'Fruits & Veg' },
+  'category.bakery': { ur: 'Bakery', en: 'Bakery' },
+  'category.dairy': { ur: 'Dairy', en: 'Dairy' },
+  'category.egg': { ur: 'Anda', en: 'Eggs' },
+  'category.drink': { ur: 'Mashroobat', en: 'Drinks' },
+  'category.snack': { ur: 'Snacks', en: 'Snacks' },
+  'category.spice': { ur: 'Masala & Chai', en: 'Spices & Tea' },
+  'category.grocery': { ur: 'Rashan', en: 'Grocery' },
+  'category.household': { ur: 'Ghar ka Saman', en: 'Household' },
+  'category.personalCare': { ur: 'Personal Care', en: 'Personal Care' },
+  'category.generic': { ur: 'Aur Items', en: 'More Items' },
 
   // ---- product ----
   'product.quantity': { ur: 'Quantity', en: 'Quantity' },
