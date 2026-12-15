@@ -501,8 +501,158 @@ label {
   flex: 1;
 }
 
-/* ---- Snap-Retail-style cashier screen: category chips + a tile grid of products,
-   feeding a cart table with a Price column (see Sale.tsx). ---- */
+/* ---- Snap-Retail-style cashier screen: a photo-tile category "home" screen that drills into a
+   product-tile grid, next to a cart panel that stays on screen while browsing (see Sale.tsx). ---- */
+.sale-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 360px;
+  gap: 18px;
+  align-items: start;
+  margin-bottom: 18px;
+}
+
+.sale-browse {
+  min-width: 0;
+}
+
+.sale-cart {
+  position: sticky;
+  top: 18px;
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 36px);
+  margin-bottom: 0;
+}
+
+.cart-lines-scroll {
+  overflow-y: auto;
+  flex: 1;
+  min-height: 0;
+}
+
+.cart-summary {
+  border-top: 1px solid var(--line);
+  margin-top: 10px;
+  padding-top: 14px;
+}
+
+.cart-summary-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 16px;
+  font-weight: 800;
+  margin-bottom: 12px;
+}
+
+.cart-checkout {
+  width: 100%;
+  justify-content: center;
+  font-size: 15.5px;
+  padding: 13px 0;
+}
+
+.chip-back {
+  background: var(--ink);
+  color: #fff;
+  border-color: var(--ink);
+}
+
+/* ---- Category "home" screen: big photo tiles, label + count on a bottom gradient, like a Snap
+   Retail / streaming-app tile grid rather than a plain icon list. ---- */
+.category-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 14px;
+  margin-bottom: 16px;
+}
+
+.category-tile {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  border-radius: 16px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  cursor: pointer;
+  padding: 0;
+  background: var(--card);
+  box-shadow: var(--shadow-md);
+  transition: transform 0.14s ease, box-shadow 0.14s ease;
+}
+
+.category-tile:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 10px 26px rgba(20, 20, 20, 0.16);
+}
+
+.category-tile:active {
+  transform: translateY(-1px);
+}
+
+.category-tile-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.category-tile-fallback {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.category-tile-overlay {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 6px;
+  padding: 22px 12px 10px;
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.82) 0%, rgba(0, 0, 0, 0.45) 55%, transparent 100%);
+}
+
+.category-tile-name {
+  color: #fff;
+  font-weight: 800;
+  font-size: 13.5px;
+  text-align: left;
+  line-height: 1.2;
+}
+
+.category-tile-count {
+  color: rgba(255, 255, 255, 0.88);
+  font-size: 11.5px;
+  font-weight: 700;
+  background: rgba(255, 255, 255, 0.2);
+  border-radius: 999px;
+  padding: 1px 7px;
+  flex-shrink: 0;
+}
+
+@media (max-width: 860px) {
+  .sale-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .sale-cart {
+    position: static;
+    max-height: none;
+    order: 2;
+  }
+
+  .category-grid {
+    grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+    gap: 10px;
+  }
+}
+
 .category-row {
   display: flex;
   flex-wrap: wrap;
@@ -537,6 +687,7 @@ label {
 }
 
 .product-tile {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -548,15 +699,45 @@ label {
   cursor: pointer;
   text-align: center;
   box-shadow: var(--shadow-sm);
-  transition: border-color 0.12s ease, transform 0.08s ease;
+  transition: border-color 0.12s ease, transform 0.08s ease, box-shadow 0.12s ease;
 }
 
 .product-tile:hover {
   border-color: var(--primary);
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-md);
 }
 
 .product-tile:active {
   transform: translateY(1px);
+}
+
+.product-tile-check {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: var(--ok);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  transform: scale(0.5);
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+
+.product-tile-added .product-tile-check {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.product-tile-added {
+  border-color: var(--ok);
 }
 
 .product-tile-icon {
