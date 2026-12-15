@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type KeyboardEvent } from 'react';
 import { discountExceedsCashierLimit, formatRs, type Discount } from '@retail-pos/core';
 import { parseRupees, planPayment, toQuoteInput } from '@retail-pos/pos-kit';
 import type { PaymentMethod } from '@retail-pos/sync-client';
@@ -31,6 +31,20 @@ export default function Sale() {
   const [done, setDone] = useState<{ total: number } | undefined>();
 
   const results = useMemo(() => (search.trim() ? core.cache.search(search) : []), [core, search]);
+
+  // A USB/Bluetooth barcode scanner acts like a keyboard: it types the barcode into whatever field has
+  // focus, then sends Enter. So Enter here goes straight to cart on an exact barcode match -- the cashier
+  // never has to click a result -- and still works as a normal typed search otherwise.
+  function onSearchKeyDown(e: KeyboardEvent<HTMLInputElement>) {
+    if (e.key !== 'Enter') return;
+    const code = search.trim();
+    if (!code) return;
+    const hit = core.cache.byBarcode(code) ?? (results.length === 1 ? results[0] : undefined);
+    if (hit) {
+      dispatch({ type: 'add', productId: hit.id, quantity: 1 });
+      setSearch('');
+    }
+  }
 
   const billDiscount: Discount | undefined = useMemo(() => {
     if (!canDiscount || !discText.trim()) return undefined;
@@ -114,7 +128,7 @@ export default function Sale() {
       <h1 className="page-title">{t('nav.sale')}</h1>
 
       <div className="search-row">
-        <input placeholder={t('sale.searchPlaceholder')} value={search} onChange={(e) => setSearch(e.target.value)} />
+        <input placeholder={t('sale.searchPlaceholder')} value={search} onChange={(e) => setSearch(e.target.value)} onKeyDown={onSearchKeyDown} autoFocus />
       </div>
       {results.length > 0 ? (
         <div className="card" style={{ padding: 0, marginBottom: 16 }}>
