@@ -1,9 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { PaperWidth } from '@retail-pos/pos-kit';
 import { useApp } from '../lib/app';
 import { useLang } from '../lib/i18n';
-
-const RAWBT_PLAY_STORE = 'https://play.google.com/store/apps/details?id=ru.a402d.rawbtprinter';
+import { hasPairedUsbPrinter, requestUsbPrinter, usbPrintingSupported } from '../lib/webusb-print';
 
 export default function Settings() {
   const { core, user, saveProfile } = useApp();
@@ -16,6 +15,22 @@ export default function Settings() {
   const [footer, setFooter] = useState(core.profile.footer);
   const [paperWidth, setPaperWidth] = useState<PaperWidth>(core.profile.paperWidth);
   const [saved, setSaved] = useState(false);
+
+  const [printerPaired, setPrinterPaired] = useState(false);
+  const [printerBusy, setPrinterBusy] = useState(false);
+  useEffect(() => {
+    void hasPairedUsbPrinter().then(setPrinterPaired);
+  }, []);
+
+  async function connectPrinter() {
+    setPrinterBusy(true);
+    try {
+      const ok = await requestUsbPrinter();
+      if (ok) setPrinterPaired(await hasPairedUsbPrinter());
+    } finally {
+      setPrinterBusy(false);
+    }
+  }
 
   if (!allowed) {
     return (
@@ -67,7 +82,16 @@ export default function Settings() {
       <div className="card" style={{ marginBottom: 16 }}>
         <h2>{t('settings.printerTitle')}</h2>
         <p style={{ color: 'var(--muted)', fontSize: 14, marginTop: 0 }}>{t('settings.printerFooter')}</p>
-        <a className="btn btn-secondary" href={RAWBT_PLAY_STORE} target="_blank" rel="noreferrer">{t('settings.installRawbt')}</a>
+        {!usbPrintingSupported() ? (
+          <div className="msg msg-danger">{t('settings.printerBrowserUnsupported')}</div>
+        ) : printerPaired ? (
+          <div className="msg msg-ok">{t('settings.printerPaired')}</div>
+        ) : null}
+        {usbPrintingSupported() ? (
+          <button className="btn btn-secondary" disabled={printerBusy} onClick={() => void connectPrinter()}>
+            {printerPaired ? t('settings.printerReconnect') : t('settings.printerConnect')}
+          </button>
+        ) : null}
       </div>
 
       <div className="card">

@@ -1,10 +1,11 @@
 import { useMemo, useState, type KeyboardEvent } from 'react';
 import { discountExceedsCashierLimit, formatRs, type Discount } from '@retail-pos/core';
-import { buildReceipt, parseRupees, planPayment, renderReceipt, toAscii, toBase64, toEscPos, toQuoteInput } from '@retail-pos/pos-kit';
+import { buildReceipt, parseRupees, planPayment, renderReceipt, toAscii, toEscPos, toQuoteInput } from '@retail-pos/pos-kit';
 import { whatsappNumber, type PaymentMethod } from '@retail-pos/sync-client';
 import { useApp } from '../lib/app';
 import { errorText } from '../lib/errors';
 import { useLang } from '../lib/i18n';
+import { printUsbEscPos, usbPrintingSupported } from '../lib/webusb-print';
 
 const METHODS: Array<{ id: PaymentMethod; label: string }> = [
   { id: 'CASH', label: 'Cash' },
@@ -122,32 +123,20 @@ export default function Sale() {
   }
 
   /**
-   * A thermal printer paired over Bluetooth usually has RawBT (a free Android print-service app) installed,
-   * which takes raw ESC/POS bytes over a `rawbt:` link and prints them directly -- works with a classic-Bluetooth
-   * printer like the shop's Black Copper, which a browser cannot talk to over Web Bluetooth. Where RawBT isn't
-   * installed (desktop, or a printer set up as a normal system/USB printer), this falls back to the browser's
-   * own print dialog -- same two-step approach as the native app's receipt screen.
+   * Prints straight to the counter's USB receipt printer -- no Android app, no OS print dialog.
+   * Chrome/Edge's WebUSB API sends the raw ESC/POS bytes directly to the printer once it's paired
+   * (paired once from Settings, or here on first use). Firefox/Safari, or a printer set up as a
+   * normal network/system printer, fall back to the browser's own print dialog.
    */
-  function print() {
+  async function print() {
     if (!receipt) return;
     const lines = renderReceipt(receipt, { width: core.profile.paperWidth });
-    const rawbtUrl = 'rawbt:base64,' + toBase64(toEscPos(lines, { cut: true }));
-    // Chrome hands off to the RawBT app (if installed) and the page goes into the background while it does --
-    // that's the only signal a web page gets that the handoff worked. No such event within ~700ms means RawBT
-    // isn't installed here, so fall back to the browser's own print dialog.
-    let handedOff = false;
-    const onHide = () => {
-      handedOff = true;
-    };
-    document.addEventListener('visibilitychange', onHide, { once: true });
-    window.location.href = rawbtUrl;
-    setTimeout(() => {
-      document.removeEventListener('visibilitychange', onHide);
-      if (!handedOff) {
-        setPrintNote(t('receipt.rawbtMissing'));
-        window.print();
-      }
-    }, 700);
+    if (usbPrintingSupported()) {
+      const ok = await printUsbEscPos(toEscPos(lines, { cut: true }));
+      if (ok) return;
+      setPrintNote(t('receipt.usbPrintFailed'));
+    }
+    window.print();
   }
 
   function shareWhatsApp() {
@@ -174,7 +163,7 @@ export default function Sale() {
         </div>
         {printNote ? <div className="msg msg-ok no-print">{printNote}</div> : null}
         <div className="no-print" style={{ display: 'flex', flexDirection: 'column', gap: 10, maxWidth: 340, margin: '0 auto' }}>
-          <button className="btn btn-secondary" onClick={print}>{t('receipt.print')}</button>
+          <button className="btn btn-secondary" onClick={() => void print()}>{t('receipt.print')}</button>
           <button className="btn btn-secondary" onClick={shareWhatsApp}>{t('receipt.whatsappShare')}</button>
           <button className="btn btn-primary" onClick={newSale}>{t('receipt.newBill')}</button>
         </div>
