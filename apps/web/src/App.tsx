@@ -4,6 +4,7 @@ import { LangProvider, useLang } from './lib/i18n';
 import { Icon, type IconName } from './lib/icons';
 import Login from './pages/Login';
 import Dashboard from './pages/Dashboard';
+import Sale from './pages/Sale';
 import Suppliers from './pages/Suppliers';
 import SupplierDetail from './pages/SupplierDetail';
 import NewPurchase from './pages/NewPurchase';
@@ -20,11 +21,22 @@ function Shell({ children }: { children: React.ReactNode }) {
   const canSee = (perm: Parameters<typeof core.session.can>[0]) => core.session.can(perm);
 
   const navItem = (to: string, icon: IconName, label: string, active: boolean) => (
-    <NavLink to={to} className={active ? 'active' : ''}>
+    <NavLink key={to} to={to} className={active ? 'active' : ''}>
       <span className="nav-icon"><Icon name={icon} size={17} /></span>
       {label}
     </NavLink>
   );
+
+  // Same list drives the desktop sidebar and the mobile bottom tab bar -- one source of truth for
+  // what a cashier can reach, since the cashier doing the actual selling is most likely on a phone.
+  const items: Array<[string, IconName, string, boolean]> = [];
+  items.push(['/', 'dashboard', t('nav.dashboard'), location.pathname === '/']);
+  if (canSee('sales.create')) items.push(['/sale', 'receipt', t('nav.sale'), location.pathname.startsWith('/sale')]);
+  if (canSee('purchases.manage')) items.push(['/suppliers', 'suppliers', t('nav.suppliers'), location.pathname.startsWith('/suppliers') || location.pathname.startsWith('/purchases')]);
+  items.push(['/items', 'items', t('nav.items'), location.pathname.startsWith('/items')]);
+  if (canSee('sales.create')) items.push(['/customers', 'customers', t('nav.customers'), location.pathname.startsWith('/customers')]);
+  if (canSee('cashbook.manage')) items.push(['/cashbook', 'cashbook', t('nav.cashbook'), location.pathname.startsWith('/cashbook')]);
+  if (canSee('sales.refund')) items.push(['/returns', 'returns', t('nav.returns'), location.pathname.startsWith('/returns')]);
 
   return (
     <div className="shell">
@@ -32,18 +44,14 @@ function Shell({ children }: { children: React.ReactNode }) {
         <div className="brand">
           <span className="brand-mark"><Icon name="logo" size={19} /></span>
           <h1>Retail POS</h1>
+          <button className="navlike mobile-logout" onClick={logout}><Icon name="logout" size={18} /></button>
         </div>
         <div className="who">
           <span className="who-avatar">{(user?.name ?? '?').slice(0, 1).toUpperCase()}</span>
           <span>{user?.name} <span className="who-role">· {user?.role}</span></span>
         </div>
-        <nav>
-          {navItem('/', 'dashboard', t('nav.dashboard'), location.pathname === '/')}
-          {canSee('purchases.manage') ? navItem('/suppliers', 'suppliers', t('nav.suppliers'), location.pathname.startsWith('/suppliers') || location.pathname.startsWith('/purchases')) : null}
-          {navItem('/items', 'items', t('nav.items'), location.pathname.startsWith('/items'))}
-          {canSee('sales.create') ? navItem('/customers', 'customers', t('nav.customers'), location.pathname.startsWith('/customers')) : null}
-          {canSee('cashbook.manage') ? navItem('/cashbook', 'cashbook', t('nav.cashbook'), location.pathname.startsWith('/cashbook')) : null}
-          {canSee('sales.refund') ? navItem('/returns', 'returns', t('nav.returns'), location.pathname.startsWith('/returns')) : null}
+        <nav className="desktop-nav">
+          {items.map(([to, icon, label, active]) => navItem(to, icon, label, active))}
         </nav>
         <div style={{ display: 'flex', gap: 6, marginTop: 14 }}>
           <span className={`chip ${lang === 'ur' ? 'active' : ''}`} onClick={() => setLang('ur')}>Roman Urdu</span>
@@ -56,6 +64,14 @@ function Shell({ children }: { children: React.ReactNode }) {
         </button>
       </div>
       <div className="main">{children}</div>
+      <nav className="mobile-nav">
+        {items.map(([to, icon, label, active]) => (
+          <NavLink key={to} to={to} className={active ? 'active' : ''}>
+            <Icon name={icon} size={20} />
+            <span>{label}</span>
+          </NavLink>
+        ))}
+      </nav>
     </div>
   );
 }
@@ -79,6 +95,7 @@ export default function App() {
           <Routes>
             <Route path="/login" element={<Login />} />
             <Route path="/" element={<Protected><Dashboard /></Protected>} />
+            <Route path="/sale" element={<Protected><Sale /></Protected>} />
             <Route path="/suppliers" element={<Protected><Suppliers /></Protected>} />
             <Route path="/suppliers/:id" element={<Protected><SupplierDetail /></Protected>} />
             <Route path="/purchases/new" element={<Protected><NewPurchase /></Protected>} />

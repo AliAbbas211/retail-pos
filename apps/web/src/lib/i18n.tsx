@@ -52,6 +52,7 @@ export const STRINGS: Dictionary = {
   'common.all': { ur: 'Sab', en: 'All' },
 
   'nav.dashboard': { ur: 'Dashboard', en: 'Dashboard' },
+  'nav.sale': { ur: 'Nai Sale', en: 'New Sale' },
   'nav.suppliers': { ur: 'Suppliers', en: 'Suppliers' },
   'nav.items': { ur: 'Items', en: 'Items' },
   'nav.customers': { ur: 'Customers', en: 'Customers' },
@@ -266,6 +267,25 @@ export const STRINGS: Dictionary = {
   'errors.NEEDS_INTERNET': { ur: 'Internet nahi hai. Dobara koshish karein.', en: 'No internet. Try again.' },
   'errors.NOT_ALLOWED': { ur: 'Is kaam ki ijazat nahi.', en: 'You are not allowed to do this.' },
   'errors.UNKNOWN': { ur: 'Kuch ghalat ho gaya. Dobara koshish karein.', en: 'Something went wrong. Try again.' },
+  'errors.OVERPAID': { ur: 'Itni wapsi sirf cash mein ho sakti hai.', en: 'Change can only be given in cash.' },
+  'errors.CUSTOMER_REQUIRED': { ur: 'Udhaar ke liye customer chunna zaroori hai.', en: 'A customer must be selected for credit.' },
+  'errors.CREDIT_LIMIT_EXCEEDED': { ur: 'Customer ki udhaar limit poori ho chuki hai.', en: "This exceeds the customer's credit limit." },
+  'errors.PAYMENT_MISMATCH': { ur: 'Payment ki raqam bill se match nahi karti.', en: 'The payment does not match the bill.' },
+  'errors.CUSTOMER_NOT_FOUND': { ur: 'Customer nahi mila.', en: 'Customer not found.' },
+  'errors.EMPTY_CART': { ur: 'Cart khali hai.', en: 'The cart is empty.' },
+
+  'sale.searchPlaceholder': { ur: 'Item dhoondein ya add karein...', en: 'Search or add an item...' },
+  'sale.cartTitle': { ur: 'Bill', en: 'Bill' },
+  'sale.cartEmpty': { ur: 'Upar se item dhoond kar add karein.', en: 'Search for an item above to add it.' },
+  'sale.customerSearchPlaceholder': { ur: 'Naam ya phone se dhoondein (optional)', en: 'Search by name or phone (optional)' },
+  'sale.paymentTitle': { ur: 'Payment', en: 'Payment' },
+  'sale.receivedLabel': { ur: 'Mile (received)', en: 'Received' },
+  'sale.changeDue': { ur: 'Wapis dena hai', en: 'Change due' },
+  'sale.creditNote': { ur: 'Udhaar', en: 'On credit' },
+  'sale.completeButton': { ur: 'Sale Mukammal Karein', en: 'Complete Sale' },
+  'sale.completed': { ur: 'Sale mukammal ho gayi', en: 'Sale completed' },
+  'sale.newSale': { ur: 'Nai Sale', en: 'New Sale' },
+  'sale.discountLimitExceeded': { ur: 'Itna discount dene ki ijazat nahi.', en: 'This discount is not allowed.' },
 };
 
 interface LangValue {
