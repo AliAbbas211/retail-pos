@@ -1,11 +1,42 @@
 import { useMemo, useState, type KeyboardEvent } from 'react';
-import { discountExceedsCashierLimit, formatRs, type Discount } from '@retail-pos/core';
+import { categoryIconKey, discountExceedsCashierLimit, formatRs, vividPalette, type Discount, type IconKey } from '@retail-pos/core';
 import { buildReceipt, parseRupees, planPayment, renderReceipt, toAscii, toEscPos, toQuoteInput } from '@retail-pos/pos-kit';
-import { whatsappNumber, type PaymentMethod } from '@retail-pos/sync-client';
+import { whatsappNumber, type PaymentMethod, type ProductSnapshot } from '@retail-pos/sync-client';
 import { useApp } from '../lib/app';
 import { errorText } from '../lib/errors';
+import { Icon } from '../lib/icons';
 import { useLang } from '../lib/i18n';
 import { printUsbEscPos, usbPrintingSupported } from '../lib/webusb-print';
+
+/** Same order/keys as the customer app's category chips (apps/pos/src/lib/customer/strings.ts),
+ * so a cashier who also sees the customer app recognizes the same groups. 'all' shows everything. */
+const CATEGORIES: ReadonlyArray<IconKey | 'all'> = ['all', 'produce', 'bakery', 'dairy', 'egg', 'drink', 'snack', 'spice', 'grocery', 'household', 'personalCare', 'generic'];
+
+/** A product photo when there is one; otherwise a bright colour tile with a category icon -- the
+ * same "candy tile" look the customer app and native POS already use (packages/core/catalog-icons). */
+function ProductTile({ product, onAdd, imageUrl }: { product: ProductSnapshot; onAdd: () => void; imageUrl: string | undefined }) {
+  const key = categoryIconKey(product.name);
+  const swatch = vividPalette[Math.abs(hashCode(product.id)) % vividPalette.length];
+  return (
+    <button type="button" className="product-tile" onClick={onAdd}>
+      {imageUrl ? (
+        <img src={imageUrl} alt="" className="product-tile-img" />
+      ) : (
+        <span className="product-tile-icon" style={{ background: swatch.bg, color: swatch.fg }}>
+          <Icon name={key} size={26} />
+        </span>
+      )}
+      <span className="product-tile-name">{product.name}</span>
+      <span className="product-tile-price">{formatRs(product.salePrice)}</span>
+    </button>
+  );
+}
+
+function hashCode(s: string): number {
+  let h = 0;
+  for (let i = 0; i < s.length; i++) h = (h << 5) - h + s.charCodeAt(i);
+  return h;
+}
 
 const METHODS: Array<{ id: PaymentMethod; label: string }> = [
   { id: 'CASH', label: 'Cash' },
@@ -16,12 +47,13 @@ const METHODS: Array<{ id: PaymentMethod; label: string }> = [
 ];
 
 export default function Sale() {
-  const { core, cart, dispatch, syncNow, receipt, setReceipt } = useApp();
+  const { core, cart, dispatch, syncNow, receipt, setReceipt, version } = useApp();
   const { lang, t } = useLang();
   const user = core.session.user();
   const canDiscount = core.session.can('discount.give');
 
   const [search, setSearch] = useState('');
+  const [activeCat, setActiveCat] = useState<IconKey | 'all'>('all');
   const [method, setMethod] = useState<PaymentMethod>('CASH');
   const [received, setReceived] = useState('');
   const [discKind, setDiscKind] = useState<'fixed' | 'percent'>('fixed');
@@ -31,7 +63,24 @@ export default function Sale() {
   const [busy, setBusy] = useState(false);
   const [printNote, setPrintNote] = useState('');
 
-  const results = useMemo(() => (search.trim() ? core.cache.search(search) : []), [core, search]);
+  const results = useMemo(() => (search.trim() ? core.cache.search(search) : []), [core, search, version]);
+
+  // The Snap Retail-style category browser: tap a category, tap a product tile, it's in the cart.
+  // Only shown while the cashier isn't actively searching/scanning.
+  const allProducts = useMemo(() => core.cache.products(), [core, version]);
+  const categoryCounts = useMemo(() => {
+    const counts = new Map<IconKey, number>();
+    for (const p of allProducts) {
+      const key = categoryIconKey(p.name);
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    return counts;
+  }, [allProducts]);
+  const browseProducts = useMemo(() => {
+    if (search.trim()) return [];
+    const inCat = activeCat === 'all' ? allProducts : allProducts.filter((p) => categoryIconKey(p.name) === activeCat);
+    return inCat.slice(0, 60);
+  }, [allProducts, activeCat, search]);
 
   // A USB/Bluetooth barcode scanner acts like a keyboard: it types the barcode into whatever field has
   // focus, then sends Enter. So Enter here goes straight to cart on an exact barcode match -- the cashier
@@ -178,6 +227,7 @@ export default function Sale() {
       <div className="search-row">
         <input placeholder={t('sale.searchPlaceholder')} value={search} onChange={(e) => setSearch(e.target.value)} onKeyDown={onSearchKeyDown} autoFocus />
       </div>
+
       {results.length > 0 ? (
         <div className="card" style={{ padding: 0, marginBottom: 16 }}>
           {results.map((p) => (
@@ -187,25 +237,56 @@ export default function Sale() {
             </div>
           ))}
         </div>
-      ) : null}
+      ) : (
+        <>
+          <div className="category-row">
+            {CATEGORIES.map((key) => (
+              <span key={key} className={`chip ${activeCat === key ? 'active' : ''}`} onClick={() => setActiveCat(key)}>
+                {key !== 'all' ? <Icon name={key} size={15} /> : null}
+                {t(`category.${key}`)}
+                {key !== 'all' ? <span className="chip-count">{categoryCounts.get(key) ?? 0}</span> : null}
+              </span>
+            ))}
+          </div>
+          {browseProducts.length === 0 ? (
+            <div className="card empty" style={{ marginBottom: 16 }}>{t('sale.noItemsInCategory')}</div>
+          ) : (
+            <div className="product-grid">
+              {browseProducts.map((p) => (
+                <ProductTile key={p.id} product={p} imageUrl={core.catalog.imageUrl(p.id)} onAdd={() => dispatch({ type: 'add', productId: p.id, quantity: 1 })} />
+              ))}
+            </div>
+          )}
+        </>
+      )}
 
-      <div className="card" style={{ marginBottom: 16 }}>
+      <div className="card" style={{ marginBottom: 16, marginTop: 16 }}>
         <h2>{t('sale.cartTitle')}</h2>
         {cart.lines.length === 0 ? (
           <div className="empty">{t('sale.cartEmpty')}</div>
         ) : (
-          quote?.lines.map((l) => (
-            <div key={l.productId} className="row">
-              <span>{l.name}</span>
-              <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <button className="btn btn-secondary" style={{ padding: '2px 10px' }} onClick={() => dispatch({ type: 'setQuantity', productId: l.productId, quantity: l.quantity - 1 })}>−</button>
-                {l.quantity}
-                <button className="btn btn-secondary" style={{ padding: '2px 10px' }} onClick={() => dispatch({ type: 'setQuantity', productId: l.productId, quantity: l.quantity + 1 })}>+</button>
-                <span className="amt">{formatRs(l.gross - l.discountAmount)}</span>
-                <button className="btn btn-danger" style={{ padding: '2px 10px' }} onClick={() => dispatch({ type: 'remove', productId: l.productId })}>{t('common.remove')}</button>
-              </span>
+          <>
+            <div className="cart-line cart-line-head">
+              <span>{t('sale.cartColItem')}</span>
+              <span>{t('sale.cartColPrice')}</span>
+              <span>{t('sale.cartColQty')}</span>
+              <span>{t('sale.cartColTotal')}</span>
+              <span />
             </div>
-          ))
+            {quote?.lines.map((l) => (
+              <div key={l.productId} className="cart-line">
+                <span className="cart-line-name">{l.name}</span>
+                <span className="amt">{formatRs(l.unitPrice)}</span>
+                <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <button className="btn btn-secondary" style={{ padding: '2px 9px' }} onClick={() => dispatch({ type: 'setQuantity', productId: l.productId, quantity: l.quantity - 1 })}>−</button>
+                  {l.quantity}
+                  <button className="btn btn-secondary" style={{ padding: '2px 9px' }} onClick={() => dispatch({ type: 'setQuantity', productId: l.productId, quantity: l.quantity + 1 })}>+</button>
+                </span>
+                <span className="amt">{formatRs(l.gross - l.discountAmount)}</span>
+                <button className="btn btn-danger" style={{ padding: '2px 9px' }} onClick={() => dispatch({ type: 'remove', productId: l.productId })}>{t('common.remove')}</button>
+              </div>
+            ))}
+          </>
         )}
       </div>
 

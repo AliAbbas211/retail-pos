@@ -14,7 +14,18 @@ export type IconName =
   | 'clock'
   | 'download'
   | 'settings'
-  | 'logo';
+  | 'logo'
+  | 'snack'
+  | 'drink'
+  | 'dairy'
+  | 'grocery'
+  | 'bakery'
+  | 'produce'
+  | 'personalCare'
+  | 'household'
+  | 'spice'
+  | 'egg'
+  | 'generic';
 
 const paths: Record<IconName, React.ReactNode> = {
   dashboard: (
@@ -110,6 +121,75 @@ const paths: Record<IconName, React.ReactNode> = {
     <>
       <path d="M4 10l8-6 8 6" />
       <path d="M6 9v9a1 1 0 0 0 1 1h3v-5h4v5h3a1 1 0 0 0 1-1V9" />
+    </>
+  ),
+  snack: (
+    <>
+      <path d="M4 10l9-7 7 9-9 7z" />
+      <path d="M9 13l2 2" />
+      <path d="M12 10l2 2" />
+    </>
+  ),
+  drink: (
+    <>
+      <path d="M8 2h8l-1 4H9z" />
+      <path d="M8 6l1.2 14a1.5 1.5 0 0 0 1.5 1.4h2.6a1.5 1.5 0 0 0 1.5-1.4L16 6" />
+      <path d="M9.3 13h5.4" />
+    </>
+  ),
+  dairy: (
+    <>
+      <path d="M9 2h6v4l2 3v12a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V9l2-3z" />
+      <path d="M7 12h10" />
+    </>
+  ),
+  grocery: (
+    <>
+      <path d="M4 9h16l-1.5 10.5a1.5 1.5 0 0 1-1.5 1.5H7a1.5 1.5 0 0 1-1.5-1.5z" />
+      <path d="M8 9a4 4 0 0 1 8 0" />
+    </>
+  ),
+  bakery: (
+    <>
+      <path d="M4 12a8 5 0 0 1 16 0z" />
+      <path d="M4 12h16l-1.2 6.5A2 2 0 0 1 17 20H7a2 2 0 0 1-2-1.5z" />
+    </>
+  ),
+  produce: (
+    <>
+      <circle cx="9" cy="14" r="5.5" />
+      <circle cx="16.5" cy="15.5" r="3.8" />
+      <path d="M9 8.5c0-2.5 1.5-4 3-5" />
+    </>
+  ),
+  personalCare: (
+    <>
+      <path d="M9 2h4l1 3h-6z" />
+      <path d="M8 5h6l1 3-1.5 1.5V21a1 1 0 0 1-1 1h-2.5a1 1 0 0 1-1-1V9.5L7 8z" />
+    </>
+  ),
+  household: (
+    <>
+      <path d="M12 3c3 3.5 5 6.5 5 9.5a5 5 0 0 1-10 0C7 9.5 9 6.5 12 3z" />
+      <path d="M9.5 13.5a2.5 2.5 0 0 0 2.5 2.5" />
+    </>
+  ),
+  spice: (
+    <>
+      <path d="M6 8h12l-1.3 10.5a2 2 0 0 1-2 1.5H9.3a2 2 0 0 1-2-1.5z" />
+      <path d="M9 8V6a3 3 0 0 1 6 0v2" />
+      <path d="M9 12h6M9.5 15h5" />
+    </>
+  ),
+  egg: (
+    <>
+      <path d="M12 2c3.5 4.5 6 9 6 12.5a6 6 0 0 1-12 0C6 11 8.5 6.5 12 2z" />
+    </>
+  ),
+  generic: (
+    <>
+      <path d="M21 8l-9-5-9 5 9 5 9-5z" />
+      <path d="M3 8v8l9 5 9-5V8" />
     </>
   ),
 };
