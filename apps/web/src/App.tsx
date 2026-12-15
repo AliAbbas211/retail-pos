@@ -5,6 +5,7 @@ import { Icon, type IconName } from './lib/icons';
 import Login from './pages/Login';
 import Dashboard from './pages/Dashboard';
 import Sale from './pages/Sale';
+import Settings from './pages/Settings';
 import Suppliers from './pages/Suppliers';
 import SupplierDetail from './pages/SupplierDetail';
 import NewPurchase from './pages/NewPurchase';
@@ -37,6 +38,7 @@ function Shell({ children }: { children: React.ReactNode }) {
   if (canSee('sales.create')) items.push(['/customers', 'customers', t('nav.customers'), location.pathname.startsWith('/customers')]);
   if (canSee('cashbook.manage')) items.push(['/cashbook', 'cashbook', t('nav.cashbook'), location.pathname.startsWith('/cashbook')]);
   if (canSee('sales.refund')) items.push(['/returns', 'returns', t('nav.returns'), location.pathname.startsWith('/returns')]);
+  if (core.session.can('settings.manage') || user?.role !== 'CASHIER') items.push(['/settings', 'settings', t('nav.settings'), location.pathname.startsWith('/settings')]);
 
   return (
     <div className="shell">
@@ -106,6 +108,7 @@ export default function App() {
             <Route path="/cashbook" element={<Protected><Cashbook /></Protected>} />
             <Route path="/returns" element={<Protected><Returns /></Protected>} />
             <Route path="/returns/:saleId" element={<Protected><ReturnDetail /></Protected>} />
+            <Route path="/settings" element={<Protected><Settings /></Protected>} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </BrowserRouter>

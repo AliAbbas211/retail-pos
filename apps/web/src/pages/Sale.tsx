@@ -1,7 +1,7 @@
 import { useMemo, useState, type KeyboardEvent } from 'react';
 import { discountExceedsCashierLimit, formatRs, type Discount } from '@retail-pos/core';
-import { parseRupees, planPayment, toQuoteInput } from '@retail-pos/pos-kit';
-import type { PaymentMethod } from '@retail-pos/sync-client';
+import { buildReceipt, parseRupees, planPayment, renderReceipt, toAscii, toBase64, toEscPos, toQuoteInput } from '@retail-pos/pos-kit';
+import { whatsappNumber, type PaymentMethod } from '@retail-pos/sync-client';
 import { useApp } from '../lib/app';
 import { errorText } from '../lib/errors';
 import { useLang } from '../lib/i18n';
@@ -15,7 +15,7 @@ const METHODS: Array<{ id: PaymentMethod; label: string }> = [
 ];
 
 export default function Sale() {
-  const { core, cart, dispatch, syncNow } = useApp();
+  const { core, cart, dispatch, syncNow, receipt, setReceipt } = useApp();
   const { lang, t } = useLang();
   const user = core.session.user();
   const canDiscount = core.session.can('discount.give');
@@ -28,7 +28,7 @@ export default function Sale() {
   const [customerText, setCustomerText] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [done, setDone] = useState<{ total: number } | undefined>();
+  const [printNote, setPrintNote] = useState('');
 
   const results = useMemo(() => (search.trim() ? core.cache.search(search) : []), [core, search]);
 
@@ -91,8 +91,20 @@ export default function Sale() {
     setBusy(true);
     setError('');
     try {
-      await core.shop.sell({ ...input, ...(customer && { customerId: customer.id }), payments: plan.payments, creditAmount: plan.credit });
-      setDone({ total: net });
+      const sold = await core.shop.sell({ ...input, ...(customer && { customerId: customer.id }), payments: plan.payments, creditAmount: plan.credit });
+      setReceipt(
+        buildReceipt({
+          profile: core.profile,
+          cashier: user?.name ?? '',
+          clientId: sold.clientId,
+          soldAt: new Date().toISOString(),
+          quote: sold.quote,
+          ...(customer && { customerName: customer.name, customerPhone: customer.phone }),
+          payments: plan.payments,
+          credit: plan.credit,
+          ...(receivedPaisa !== undefined && plan.change > 0 && { tendered: receivedPaisa, change: plan.change }),
+        }),
+      );
       dispatch({ type: 'clear' });
       setReceived('');
       setDiscText('');
@@ -105,19 +117,66 @@ export default function Sale() {
   }
 
   function newSale() {
-    setDone(undefined);
+    setReceipt(undefined);
+    setPrintNote('');
   }
 
-  if (done) {
+  /**
+   * A thermal printer paired over Bluetooth usually has RawBT (a free Android print-service app) installed,
+   * which takes raw ESC/POS bytes over a `rawbt:` link and prints them directly -- works with a classic-Bluetooth
+   * printer like the shop's Black Copper, which a browser cannot talk to over Web Bluetooth. Where RawBT isn't
+   * installed (desktop, or a printer set up as a normal system/USB printer), this falls back to the browser's
+   * own print dialog -- same two-step approach as the native app's receipt screen.
+   */
+  function print() {
+    if (!receipt) return;
+    const lines = renderReceipt(receipt, { width: core.profile.paperWidth });
+    const rawbtUrl = 'rawbt:base64,' + toBase64(toEscPos(lines, { cut: true }));
+    // Chrome hands off to the RawBT app (if installed) and the page goes into the background while it does --
+    // that's the only signal a web page gets that the handoff worked. No such event within ~700ms means RawBT
+    // isn't installed here, so fall back to the browser's own print dialog.
+    let handedOff = false;
+    const onHide = () => {
+      handedOff = true;
+    };
+    document.addEventListener('visibilitychange', onHide, { once: true });
+    window.location.href = rawbtUrl;
+    setTimeout(() => {
+      document.removeEventListener('visibilitychange', onHide);
+      if (!handedOff) {
+        setPrintNote(t('receipt.rawbtMissing'));
+        window.print();
+      }
+    }, 700);
+  }
+
+  function shareWhatsApp() {
+    if (!receipt) return;
+    const lines = renderReceipt(receipt, { width: core.profile.paperWidth });
+    const text = encodeURIComponent('```\n' + lines.join('\n') + '\n```');
+    const phone = receipt.customerPhone ? whatsappNumber(receipt.customerPhone) : undefined;
+    window.open(phone ? `https://wa.me/${phone}?text=${text}` : `https://api.whatsapp.com/send?text=${text}`, '_blank');
+  }
+
+  if (receipt) {
+    const lines = renderReceipt(receipt, { width: core.profile.paperWidth });
     return (
       <div>
-        <h1 className="page-title">{t('nav.sale')}</h1>
-        <div className="card" style={{ textAlign: 'center', padding: 40 }}>
+        <h1 className="page-title no-print">{t('nav.sale')}</h1>
+        <div className="card no-print" style={{ textAlign: 'center', padding: '24px 40px' }}>
           <div className="msg msg-ok" style={{ display: 'inline-block', marginBottom: 16 }}>
             {t('sale.completed')}
           </div>
-          <div style={{ fontSize: 36, fontWeight: 800, marginBottom: 20 }}>{formatRs(done.total)}</div>
-          <button className="btn btn-primary" onClick={newSale}>{t('sale.newSale')}</button>
+          <div style={{ fontSize: 36, fontWeight: 800, marginBottom: 20 }}>{formatRs(receipt.netTotal)}</div>
+        </div>
+        <div className="card receipt-paper" style={{ maxWidth: 340, margin: '0 auto 16px', fontFamily: 'monospace', fontSize: 13, whiteSpace: 'pre-wrap' }}>
+          {toAscii(lines.join('\n'))}
+        </div>
+        {printNote ? <div className="msg msg-ok no-print">{printNote}</div> : null}
+        <div className="no-print" style={{ display: 'flex', flexDirection: 'column', gap: 10, maxWidth: 340, margin: '0 auto' }}>
+          <button className="btn btn-secondary" onClick={print}>{t('receipt.print')}</button>
+          <button className="btn btn-secondary" onClick={shareWhatsApp}>{t('receipt.whatsappShare')}</button>
+          <button className="btn btn-primary" onClick={newSale}>{t('receipt.newBill')}</button>
         </div>
       </div>
     );

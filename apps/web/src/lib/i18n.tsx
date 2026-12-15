@@ -33,6 +33,8 @@ export const STRINGS: Dictionary = {
   'common.loading': { ur: 'Load ho raha hai...', en: 'Loading...' },
   'common.name': { ur: 'Naam', en: 'Name' },
   'common.phone': { ur: 'Phone', en: 'Phone' },
+  'common.address': { ur: 'Pata', en: 'Address' },
+  'common.savedDone': { ur: 'Save ho gaya.', en: 'Saved.' },
   'common.item': { ur: 'Item', en: 'Item' },
   'common.items': { ur: 'Items', en: 'Items' },
   'common.quantity': { ur: 'Quantity', en: 'Quantity' },
@@ -58,6 +60,7 @@ export const STRINGS: Dictionary = {
   'nav.customers': { ur: 'Customers', en: 'Customers' },
   'nav.cashbook': { ur: 'Cashbook', en: 'Cashbook' },
   'nav.returns': { ur: 'Wapsi (Returns)', en: 'Returns' },
+  'nav.settings': { ur: 'Settings', en: 'Settings' },
   'nav.logout': { ur: 'Logout', en: 'Logout' },
 
   'login.loginLabel': { ur: 'Login', en: 'Login' },
@@ -286,6 +289,25 @@ export const STRINGS: Dictionary = {
   'sale.completed': { ur: 'Sale mukammal ho gayi', en: 'Sale completed' },
   'sale.newSale': { ur: 'Nai Sale', en: 'New Sale' },
   'sale.discountLimitExceeded': { ur: 'Itna discount dene ki ijazat nahi.', en: 'This discount is not allowed.' },
+
+  'receipt.title': { ur: 'Sale mukammal ho gayi', en: 'Sale completed' },
+  'receipt.print': { ur: 'Print karein', en: 'Print' },
+  'receipt.whatsappShare': { ur: 'WhatsApp par bhejein', en: 'Send on WhatsApp' },
+  'receipt.newBill': { ur: 'Nai Sale', en: 'New Sale' },
+  'receipt.rawbtMissing': { ur: 'RawBT app nahi mili — screen ka print dialog khol rahe hain.', en: 'RawBT app not found — opening the system print dialog instead.' },
+  'receipt.printFailed': { ur: 'Print nahi ho saka: {msg}', en: 'Print failed: {msg}' },
+
+  'settings.shopDetailsTitle': { ur: 'Dukaan ki tafseelat', en: 'Shop details' },
+  'settings.shopNameLabel': { ur: 'Dukaan ka naam', en: 'Shop name' },
+  'settings.receiptFooterLabel': { ur: 'Receipt ke neeche ka paigham', en: 'Receipt footer message' },
+  'settings.paperWidthLabel': { ur: 'Printer ka kaghaz', en: 'Printer paper' },
+  'settings.paperWidth58': { ur: '58mm', en: '58mm' },
+  'settings.paperWidth80': { ur: '80mm', en: '80mm' },
+  'settings.printerTitle': { ur: 'Bluetooth printer (RawBT)', en: 'Bluetooth printer (RawBT)' },
+  'settings.printerFooter': { ur: 'Android phone/tablet par Bluetooth se printer jodne ke liye RawBT app install karein — ye free app seedha print bhej deti hai.', en: 'On an Android phone/tablet, install the free RawBT app to send prints straight to a Bluetooth-paired printer.' },
+  'settings.installRawbt': { ur: 'RawBT install karein', en: 'Install RawBT' },
+  'settings.serverLabel': { ur: 'Server', en: 'Server' },
+  'settings.permission': { ur: 'Settings sirf owner ya manager badal sakta hai.', en: 'Only the owner or manager can change Settings.' },
 };
 
 interface LangValue {

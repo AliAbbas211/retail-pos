@@ -501,6 +501,29 @@ label {
   flex: 1;
 }
 
+/* ---- Printing a receipt: window.print() falls back to this when RawBT isn't installed.
+   Only the receipt itself shows, sized to the thermal paper, everything else is hidden. ---- */
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  .receipt-paper,
+  .receipt-paper * {
+    visibility: visible;
+  }
+  .receipt-paper {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    max-width: none !important;
+    border: none !important;
+    box-shadow: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+}
+
 /* ---- Mobile nav (bottom tab bar) + mobile-only logout icon: hidden on desktop ---- */
 .mobile-nav {
   display: none;

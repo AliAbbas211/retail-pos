@@ -13,6 +13,7 @@ export type IconName =
   | 'receipt'
   | 'clock'
   | 'download'
+  | 'settings'
   | 'logo';
 
 const paths: Record<IconName, React.ReactNode> = {
@@ -97,6 +98,12 @@ const paths: Record<IconName, React.ReactNode> = {
       <path d="M12 3v12" />
       <path d="M7 10l5 5 5-5" />
       <path d="M4 19h16" />
+    </>
+  ),
+  settings: (
+    <>
+      <circle cx="12" cy="12" r="3.2" />
+      <path d="M19.4 13a7.6 7.6 0 0 0 0-2l2-1.5-2-3.5-2.3.7a7.5 7.5 0 0 0-1.7-1l-.3-2.4h-4l-.3 2.4a7.5 7.5 0 0 0-1.7 1l-2.3-.7-2 3.5L6.6 11a7.6 7.6 0 0 0 0 2l-2 1.5 2 3.5 2.3-.7a7.5 7.5 0 0 0 1.7 1l.3 2.4h4l.3-2.4a7.5 7.5 0 0 0 1.7-1l2.3.7 2-3.5z" />
     </>
   ),
   logo: (
