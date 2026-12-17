@@ -1,5 +1,5 @@
 import { useMemo, useState, type KeyboardEvent } from 'react';
-import { categoryIconKey, discountExceedsCashierLimit, formatRs, nameMatchedPhotoUrl, vividPalette, type Discount, type IconKey } from '@retail-pos/core';
+import { categoryIconKey, categoryPhotoUrl, discountExceedsCashierLimit, formatRs, nameMatchedPhotoUrl, vividPalette, type Discount, type IconKey } from '@retail-pos/core';
 import { buildReceipt, parseRupees, planPayment, renderReceipt, toAscii, toEscPos, toQuoteInput } from '@retail-pos/pos-kit';
 import { whatsappNumber, type PaymentMethod, type ProductSnapshot } from '@retail-pos/sync-client';
 import { useApp } from '../lib/app';
@@ -16,15 +16,6 @@ const CATEGORIES: ReadonlyArray<IconKey> = ['produce', 'bakery', 'dairy', 'egg',
  * every product ('all'), or (handled separately) a live search-results list. */
 type BrowseView = 'home' | 'all' | IconKey;
 
-/** Every tile always shows a picture -- a cashier spots an item by its photo far faster than by
- * reading its name, the whole point of the Snap Retail-style screen. Until the shop uploads real
- * product photos (Settings > Items), a stable per-item placeholder stands in so the grid never looks
- * empty; it's swapped out the moment `imageUrl` is real. Picsum is public, needs no key, and the same
- * seed always returns the same picture, so a product's "photo" doesn't change on every re-render. */
-function dummyPhotoUrl(seed: string, w: number, h: number): string {
-  return `https://picsum.photos/seed/${encodeURIComponent(seed)}/${w}/${h}`;
-}
-
 function hashCode(s: string): number {
   let h = 0;
   for (let i = 0; i < s.length; i++) h = (h << 5) - h + s.charCodeAt(i);
@@ -39,7 +30,7 @@ function CategoryTile({ catKey, label, count, onOpen }: { catKey: IconKey | 'all
   return (
     <button type="button" className="category-tile" onClick={onOpen}>
       {!failed ? (
-        <img src={dummyPhotoUrl(`cat-${catKey}`, 320, 240)} alt="" className="category-tile-img" onError={() => setFailed(true)} loading="lazy" />
+        <img src={categoryPhotoUrl(catKey === 'all' ? 'generic' : catKey, 320, 240)} alt="" className="category-tile-img" onError={() => setFailed(true)} loading="lazy" />
       ) : (
         <span className="category-tile-fallback" style={{ background: swatch.bg, color: swatch.fg }}>
           <Icon name={catKey === 'all' ? 'generic' : catKey} size={34} />

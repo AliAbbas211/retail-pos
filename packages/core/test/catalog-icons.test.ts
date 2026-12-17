@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { categoryIconKey, nameMatchedPhotoUrl, swatchFor, vividPalette } from '../src/catalog-icons';
+import { categoryIconKey, categoryPhotoUrl, nameMatchedPhotoUrl, swatchFor, vividPalette } from '../src/catalog-icons';
 
 describe('categoryIconKey()', () => {
   it('recognises common retail categories from the product name', () => {
@@ -66,5 +66,17 @@ describe('nameMatchedPhotoUrl()', () => {
 
   it('respects the requested width and height', () => {
     expect(nameMatchedPhotoUrl('National Basmati Rice 5kg', 150, 90)).toContain('/150/90/');
+  });
+});
+
+describe('categoryPhotoUrl()', () => {
+  it('uses the search term that matches the category, not an unrelated stock photo', () => {
+    expect(categoryPhotoUrl('dairy', 320, 240)).toContain('milk-carton');
+    expect(categoryPhotoUrl('personalCare', 320, 240)).toContain('soap-bar');
+    expect(categoryPhotoUrl('snack', 320, 240)).toContain('potato-chips');
+  });
+
+  it('is deterministic for the same category and variant', () => {
+    expect(categoryPhotoUrl('bakery', 320, 240, 0)).toBe(categoryPhotoUrl('bakery', 320, 240, 0));
   });
 });

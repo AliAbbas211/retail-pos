@@ -128,3 +128,16 @@ export function nameMatchedPhotoUrl(name: string, w: number, h: number): string 
   const lock = (h2 % 200) + 1;
   return `https://loremflickr.com/${w}/${h}/${encodeURIComponent(term)}?lock=${lock}`;
 }
+
+/**
+ * Same idea as `nameMatchedPhotoUrl`, but for a whole CATEGORY tile ("Dairy", "Snacks", ...) rather
+ * than one product -- so the category "home" grid shows an actual milk photo on the Dairy tile and
+ * an actual soap photo on the Personal Care tile, not an unrelated stock photo (a tiger, the Eiffel
+ * Tower) that happened to share a random seed. `variant` picks a different (still on-topic) photo
+ * for the same category so e.g. the "All" tile and a real category don't look identical.
+ */
+export function categoryPhotoUrl(icon: IconKey, w: number, h: number, variant = 0): string {
+  const term = SEARCH_TERM_BY_ICON[icon];
+  const lock = (Math.abs(variant) % 50) + 1;
+  return `https://loremflickr.com/${w}/${h}/${encodeURIComponent(term)}?lock=${lock}`;
+}
