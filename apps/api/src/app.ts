@@ -563,6 +563,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   app.get('/reports/stock-value', { preHandler: guard('reports.view') }, async (req) => reports.stockValue(req.staff.branchId));
   app.get('/reports/udhaar', { preHandler: guard('reports.view') }, async (req) => reports.udhaar(req.staff.branchId));
   app.get('/reports/payables', { preHandler: guard('reports.view') }, async (req) => reports.payables(req.staff.branchId));
+  app.get('/reports/activity-log', { preHandler: guard('reports.view') }, async (req) => reports.activityLog(req.staff.branchId, rangeOf(queryOf(req))));
 
   app.post(
     '/sync/push',

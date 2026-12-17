@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { rs } from '@retail-pos/core';
-import { cash, manager, makeWorld } from './fixtures';
+import { BRANCH, cash, manager, makeWorld } from './fixtures';
 
 let w: Awaited<ReturnType<typeof makeWorld>>;
 let n = 0;
@@ -162,5 +162,38 @@ describe('udhaar and payables', () => {
     await sell([{ productId: w.tapal.id, quantity: 2 }], [], { customerId: w.kamran.id, creditAmount: rs(300) });
     expect((await w.reports.udhaar('branch-2')).items).toEqual([]);
     expect((await w.reports.payables('branch-2')).items).toEqual([]);
+  });
+});
+
+describe('activity log', () => {
+  it('lists bills with who sold them and how much discount was given', async () => {
+    await w.store.repos.users.insert({
+      id: manager.id, branchId: BRANCH, name: 'Kamran Manager', identifier: '03001234567', passwordHash: 'x',
+      role: 'MANAGER', isActive: true, failedAttempts: 0, createdAt: '2026-01-01T00:00:00.000Z',
+    });
+    await sell([{ productId: w.tapal.id, quantity: 2 }], cash(rs(280)), { billDiscount: { type: 'fixed', value: rs(20) } });
+    const r = await w.reports.activityLog('branch-1', { from: '2026-11-01', to: '2026-11-01' });
+    expect(r.items).toHaveLength(1);
+    expect(r.items[0]).toMatchObject({ type: 'SALE', staffId: manager.id, staffName: 'Kamran Manager', refNo: '000001', amount: rs(280), discount: rs(20) });
+  });
+
+  it('lists a return under who processed it, newest first alongside sales', async () => {
+    const { sale } = await sell([{ productId: w.tapal.id, quantity: 2 }], cash(rs(300)));
+    w.clock.now = new Date('2026-11-01T18:00:00Z');
+    await w.returns.createReturn(manager, sale.id, { clientId: 'r1', items: [{ lineNo: 1, quantity: 1 }] });
+    const r = await w.reports.activityLog('branch-1', { from: '2026-11-01', to: '2026-11-01' });
+    expect(r.items.map((i) => i.type)).toEqual(['RETURN', 'SALE']);
+    expect(r.items[0]).toMatchObject({ type: 'RETURN', staffId: manager.id, refNo: '000001-R1' });
+  });
+
+  it('falls back to the raw staff id when the account could not be resolved to a name', async () => {
+    await sell([{ productId: w.tapal.id, quantity: 1 }], cash(rs(150)));
+    const r = await w.reports.activityLog('branch-1', { from: '2026-11-01', to: '2026-11-01' });
+    expect(r.items[0]!.staffName).toBe(manager.id);
+  });
+
+  it('does not show another branch', async () => {
+    await sell([{ productId: w.tapal.id, quantity: 1 }], cash(rs(150)));
+    expect((await w.reports.activityLog('branch-2', { from: '2026-11-01', to: '2026-11-01' })).items).toEqual([]);
   });
 });

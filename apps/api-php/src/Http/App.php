@@ -415,6 +415,7 @@ final class App
         $this->route('GET', '/reports/stock-value', 'reports.view', fn ($r, $p, $s) => $this->reports->stockValue($s['branchId']));
         $this->route('GET', '/reports/udhaar', 'reports.view', fn ($r, $p, $s) => $this->reports->udhaar($s['branchId']));
         $this->route('GET', '/reports/payables', 'reports.view', fn ($r, $p, $s) => $this->reports->payables($s['branchId']));
+        $this->route('GET', '/reports/activity-log', 'reports.view', fn ($r, $p, $s) => $this->reports->activityLog($s['branchId'], $rangeOf($r)));
 
         $this->route('POST', '/sync/push', 'sales.create', fn ($r, $p, $s, $b) => $this->sync->push($s, $b['ops']), ['type' => 'object', 'required' => ['ops'], 'properties' => ['ops' => ['type' => 'array']]]);
         $this->route('GET', '/sync/pull', 'sales.create', function ($r, $p, $s) {

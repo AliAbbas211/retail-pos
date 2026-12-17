@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
 import {
+  ActivityLog,
   Cashbook,
   Catalog,
   Customers,
@@ -45,6 +46,7 @@ export interface Core {
   transport: HttpTransport;
   reports: Reports;
   orders: Orders;
+  activityLog: ActivityLog;
   purchasing: Purchasing;
   cashbook: Cashbook;
   customers: Customers;
@@ -78,6 +80,7 @@ export async function buildCore(): Promise<Core> {
     transport,
     reports: new Reports(transport),
     orders: new Orders(transport),
+    activityLog: new ActivityLog(transport),
     purchasing: new Purchasing(transport),
     cashbook: new Cashbook(transport),
     customers: new Customers(transport),

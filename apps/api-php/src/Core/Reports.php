@@ -172,4 +172,41 @@ final class Reports
             'potentialProfit' => $retail - $cost,
         ];
     }
+
+    /**
+     * Who did what, newest first: every sale and every return merged into one feed. Must stay
+     * identical to packages/core/src/activity.ts's buildActivityLog().
+     * @param list<array<string, mixed>> $sales   {soldAt, cashierId, receiptNo, netTotal, itemDiscountTotal, billDiscount}
+     * @param list<array<string, mixed>> $returns {createdAt, userId, returnNo, refundTotal}
+     * @param array<string, string> $staffNames userId => name
+     * @return list<array<string, mixed>>
+     */
+    public static function buildActivityLog(array $sales, array $returns, array $staffNames): array
+    {
+        $nameOf = static fn (string $id): string => $staffNames[$id] ?? $id;
+        $items = [];
+        foreach ($sales as $s) {
+            $items[] = [
+                'at' => $s['soldAt'],
+                'type' => 'SALE',
+                'staffId' => $s['cashierId'],
+                'staffName' => $nameOf($s['cashierId']),
+                'refNo' => $s['receiptNo'],
+                'amount' => $s['netTotal'],
+                'discount' => $s['itemDiscountTotal'] + $s['billDiscount'],
+            ];
+        }
+        foreach ($returns as $x) {
+            $items[] = [
+                'at' => $x['createdAt'],
+                'type' => 'RETURN',
+                'staffId' => $x['userId'],
+                'staffName' => $nameOf($x['userId']),
+                'refNo' => $x['returnNo'],
+                'amount' => $x['refundTotal'],
+            ];
+        }
+        usort($items, static fn (array $a, array $b) => strcmp($b['at'], $a['at']));
+        return $items;
+    }
 }

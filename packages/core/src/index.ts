@@ -15,3 +15,4 @@ export * from './i18n';
 export * from './sync';
 export * from './order';
 export * from './catalog-icons';
+export * from './activity';

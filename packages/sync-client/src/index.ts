@@ -12,4 +12,5 @@ export * from './purchasing';
 export * from './reports';
 export * from './customers';
 export * from './orders';
+export * from './activity';
 export * from './direct-sale';

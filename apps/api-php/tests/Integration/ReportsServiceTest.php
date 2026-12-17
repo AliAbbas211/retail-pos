@@ -280,4 +280,30 @@ final class ReportsServiceTest extends TestCase
         $this->assertSame([], $this->reports->udhaar('branch-2')['items']);
         $this->assertSame([], $this->reports->payables('branch-2')['items']);
     }
+
+    public function testActivityLogListsBillsWithWhoSoldThemAndHowMuchDiscountWasGiven(): void
+    {
+        $this->sell([['tapal', 2]], 28000, ['billDiscount' => ['type' => 'fixed', 'value' => 2000]]);
+        $r = $this->reports->activityLog(self::BRANCH, ['from' => '2026-11-01', 'to' => '2026-11-01']);
+        $this->assertCount(1, $r['items']);
+        $this->assertSame(['SALE', 'u-manager', 'm', '000001', 30000, 2000], [
+            $r['items'][0]['type'], $r['items'][0]['staffId'], $r['items'][0]['staffName'], $r['items'][0]['refNo'], $r['items'][0]['amount'], $r['items'][0]['discount'],
+        ]);
+    }
+
+    public function testActivityLogListsAReturnUnderWhoProcessedItNewestFirstAlongsideSales(): void
+    {
+        $sale = $this->sell([['tapal', 2]], 30000);
+        $this->setClock('2026-11-01T18:00:00Z');
+        $this->returns->createReturn($this->manager(), $sale['id'], ['clientId' => 'r1', 'items' => [['lineNo' => 1, 'quantity' => 1]]]);
+        $r = $this->reports->activityLog(self::BRANCH, ['from' => '2026-11-01', 'to' => '2026-11-01']);
+        $this->assertSame(['RETURN', 'SALE'], array_map(fn (array $i) => $i['type'], $r['items']));
+        $this->assertSame('000001-R1', $r['items'][0]['refNo']);
+    }
+
+    public function testActivityLogDoesNotShowAnotherBranch(): void
+    {
+        $this->sell([['tapal', 1]], 15000);
+        $this->assertSame([], $this->reports->activityLog('branch-2', ['from' => '2026-11-01', 'to' => '2026-11-01'])['items']);
+    }
 }

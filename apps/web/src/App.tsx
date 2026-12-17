@@ -13,6 +13,7 @@ import PurchaseDetail from './pages/PurchaseDetail';
 import Items from './pages/Items';
 import Reports from './pages/Reports';
 import Orders from './pages/Orders';
+import ActivityLog from './pages/ActivityLog';
 import Cashbook from './pages/Cashbook';
 import { Customers, CustomerDetail } from './pages/Customers';
 import { Returns, ReturnDetail } from './pages/Returns';
@@ -42,6 +43,7 @@ function Shell({ children }: { children: React.ReactNode }) {
   if (canSee('sales.refund')) items.push(['/returns', 'returns', t('nav.returns'), location.pathname.startsWith('/returns')]);
   if (canSee('orders.manage')) items.push(['/orders', 'orders', t('nav.orders'), location.pathname.startsWith('/orders')]);
   if (canSee('reports.view')) items.push(['/reports', 'reports', t('nav.reports'), location.pathname.startsWith('/reports')]);
+  if (canSee('reports.view')) items.push(['/activity-log', 'activity', t('nav.activityLog'), location.pathname.startsWith('/activity-log')]);
   if (core.session.can('settings.manage') || user?.role !== 'CASHIER') items.push(['/settings', 'settings', t('nav.settings'), location.pathname.startsWith('/settings')]);
 
   return (
@@ -109,6 +111,7 @@ export default function App() {
             <Route path="/items" element={<Protected><Items /></Protected>} />
             <Route path="/reports" element={<Protected><Reports /></Protected>} />
             <Route path="/orders" element={<Protected><Orders /></Protected>} />
+            <Route path="/activity-log" element={<Protected><ActivityLog /></Protected>} />
             <Route path="/customers" element={<Protected><Customers /></Protected>} />
             <Route path="/customers/:id" element={<Protected><CustomerDetail /></Protected>} />
             <Route path="/cashbook" element={<Protected><Cashbook /></Protected>} />

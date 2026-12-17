@@ -6,6 +6,7 @@ namespace App\Domain\Reports;
 use App\Core\Money;
 use App\Core\Reports;
 use App\Db\Database;
+use App\Domain\Auth\UserRepository;
 use App\Domain\Customers\CustomerRepository;
 use App\Domain\DomainError;
 use App\Domain\Products\ProductRepository;
@@ -30,13 +31,14 @@ final class ReportsService
         private readonly ProductRepository $products,
         private readonly CustomerRepository $customers,
         private readonly PurchasingRepository $purchasing,
+        private readonly UserRepository $users,
     ) {
     }
 
     /** @param \Closure(): \DateTimeImmutable $now */
     public static function create(Database $db, \Closure $now): self
     {
-        return new self($db, $now, new SaleRepository($db), new ProductRepository($db), new CustomerRepository($db), new PurchasingRepository($db));
+        return new self($db, $now, new SaleRepository($db), new ProductRepository($db), new CustomerRepository($db), new PurchasingRepository($db), new UserRepository($db));
     }
 
     /**
@@ -162,6 +164,36 @@ final class ReportsService
             }
         }
         return self::listOf($items);
+    }
+
+    /**
+     * Who did what, newest first: every bill (with its discount) and every return in the range, with
+     * the staff member's name resolved. Not a separate audit log -- it's a view over the sales/returns
+     * already stored, so there is nothing extra to write or to fall out of sync.
+     * @param array{from?: string, to?: string} $input
+     * @return array<string, mixed>
+     */
+    public function activityLog(string $branchId, array $input): array
+    {
+        $range = $this->range($input);
+        [$from, $to] = $this->window($range);
+        $sales = $this->sales->listSalesBetween($branchId, $from, $to);
+        $returns = $this->sales->listReturnsBetween($branchId, $from, $to);
+        $names = [];
+        foreach ($this->users->listByBranch($branchId) as $u) {
+            $names[$u['id']] = $u['name'];
+        }
+        $items = Reports::buildActivityLog(
+            array_map(static fn (array $s) => [
+                'soldAt' => $s['soldAt'], 'cashierId' => $s['cashierId'], 'receiptNo' => $s['receiptNo'],
+                'netTotal' => $s['netTotal'], 'itemDiscountTotal' => $s['itemDiscountTotal'], 'billDiscount' => $s['billDiscount'],
+            ], $sales),
+            array_map(static fn (array $x) => [
+                'createdAt' => $x['createdAt'], 'userId' => $x['userId'], 'returnNo' => $x['returnNo'], 'refundTotal' => $x['refundTotal'],
+            ], $returns),
+            $names,
+        );
+        return $range + ['items' => $items];
     }
 
     /** @param list<array<string, mixed>> $items @return array<string, mixed> */

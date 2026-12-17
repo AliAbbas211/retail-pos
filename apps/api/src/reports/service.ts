@@ -1,8 +1,10 @@
 import {
+  buildActivityLog,
   salesByDay,
   stockOnHand,
   stockValue,
   topProducts,
+  type ActivityEntry,
   type ProductSales,
   type SalesReport,
   type StockValue,
@@ -130,6 +132,37 @@ export class ReportsService {
         .map((s) => ({ supplierId: s.id, name: s.name, ...(s.phone && { phone: s.phone }), balance: owed.get(s.id)! }))
         .sort((a, b) => b.balance - a.balance || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
       return { count: items.length, total: items.reduce((a, s) => a + s.balance, 0), items };
+    });
+  }
+
+  /**
+   * Who did what, newest first: every bill (with its discount) and every return in the range, with
+   * the staff member's name resolved. Not a separate audit log -- it's a view over the sales/returns
+   * already stored, so there is nothing extra to write or to fall out of sync.
+   */
+  async activityLog(branchId: string, input: RangeInput): Promise<Range & { items: ActivityEntry[] }> {
+    const range = this.range(input);
+    const { from, to } = this.window(range);
+    return this.uow.run(async (r) => {
+      const [sales, returns, users] = await Promise.all([
+        r.sales.listSalesBetween(branchId, from, to),
+        r.sales.listReturnsBetween(branchId, from, to),
+        r.users.listByBranch(branchId),
+      ]);
+      const names = new Map(users.map((u) => [u.id, u.name]));
+      const items = buildActivityLog(
+        sales.map((s) => ({
+          soldAt: s.soldAt,
+          cashierId: s.cashierId,
+          receiptNo: s.receiptNo,
+          netTotal: s.netTotal,
+          itemDiscountTotal: s.itemDiscountTotal,
+          billDiscount: s.billDiscount,
+        })),
+        returns.map((x) => ({ createdAt: x.createdAt, userId: x.userId, returnNo: x.returnNo, refundTotal: x.refundTotal })),
+        names,
+      );
+      return { ...range, items };
     });
   }
 

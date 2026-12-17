@@ -104,3 +104,16 @@ describe('GET /reports/stock-value, /reports/udhaar and /reports/payables', () =
     expect((await get('/reports/payables', cashier)).statusCode).toBe(403);
   });
 });
+
+describe('GET /reports/activity-log', () => {
+  it('shows who billed, the discount given, and is off-limits to a cashier', async () => {
+    await sell(2);
+    const res = await get('/reports/activity-log', manager);
+    expect(res.statusCode).toBe(200);
+    const body = res.json();
+    expect(body.items).toHaveLength(1);
+    expect(body.items[0]).toMatchObject({ type: 'SALE', staffName: 'Manager', refNo: '000001', amount: rs(300), discount: 0 });
+    expect((await get('/reports/activity-log', otherBranch)).json().items).toEqual([]);
+    expect((await get('/reports/activity-log', cashier)).statusCode).toBe(403);
+  });
+});
