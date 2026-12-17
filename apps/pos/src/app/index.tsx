@@ -58,11 +58,6 @@ export default function Login() {
           <Pressable onPress={() => setShowServer((v) => !v)} style={{ alignSelf: 'center', padding: space.sm }}>
             <Text style={{ color: colors.muted, fontSize: 13 }}>{showServer ? t('login.hideServer') : t('login.showServer')}</Text>
           </Pressable>
-          <Link href="/login" asChild>
-            <Pressable style={{ alignSelf: 'center', padding: space.sm }}>
-              <Text style={{ color: colors.muted, fontSize: 13 }}>{t('login.staffLogin')}</Text>
-            </Pressable>
-          </Link>
         </View>
       </ScrollView>
     </KeyboardAvoidingView>

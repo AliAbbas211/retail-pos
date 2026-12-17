@@ -7,7 +7,6 @@ import { PlusJakartaSans_500Medium, PlusJakartaSans_600SemiBold, PlusJakartaSans
 import * as SplashScreen from 'expo-splash-screen';
 import { Frame } from '../components/Frame';
 import { ErrorBoundary } from '../components/ErrorBoundary';
-import { AppProvider, useApp } from '../lib/app-state';
 import { LangProvider, useLang } from '../lib/i18n';
 import { STRINGS } from '../lib/strings';
 import { CustomerAppProvider, useCustomerApp } from '../lib/customer/app-state';
@@ -24,43 +23,18 @@ const header = {
 };
 
 function Routes() {
-  const { signedIn } = useApp();
   const customerApp = useCustomerApp();
   const { t } = useLang();
-  const anonymous = !signedIn && !customerApp.signedIn;
   return (
     <Stack screenOptions={header}>
-      <Stack.Protected guard={signedIn}>
-        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        <Stack.Screen name="checkout" options={{ title: t('stack.checkout') }} />
-        <Stack.Screen name="receipt" options={{ title: t('stack.receipt'), headerBackVisible: false }} />
-        <Stack.Screen name="pick-item" options={{ title: t('stack.pickItem') }} />
-        <Stack.Screen name="stock-in" options={{ title: t('stack.stockIn') }} />
-        <Stack.Screen name="new-item" options={{ title: t('stack.newItem') }} />
-        <Stack.Screen name="returns" options={{ title: t('stack.returns') }} />
-        <Stack.Screen name="reports" options={{ title: t('stack.reports') }} />
-        <Stack.Screen name="cashbook" options={{ title: t('stack.cashbook') }} />
-        <Stack.Screen name="suppliers" options={{ title: t('stack.suppliers') }} />
-        <Stack.Screen name="supplier" options={{ title: t('stack.supplier') }} />
-        <Stack.Screen name="new-supplier" options={{ title: t('stack.newSupplier') }} />
-        <Stack.Screen name="new-purchase" options={{ title: t('stack.newPurchase') }} />
-        <Stack.Screen name="purchase" options={{ title: t('stack.purchase') }} />
-        <Stack.Screen name="purchase-return" options={{ title: t('stack.purchaseReturn') }} />
-        <Stack.Screen name="return-bill" options={{ title: t('stack.returnBill') }} />
-        <Stack.Screen name="new-customer" options={{ title: t('stack.newCustomer') }} />
-        <Stack.Screen name="customer" options={{ title: t('stack.customer') }} />
-        <Stack.Screen name="edit-item" options={{ title: t('stack.editItem') }} />
-        <Stack.Screen name="scan" options={{ title: t('stack.scan'), presentation: 'modal' }} />
-      </Stack.Protected>
-      <Stack.Protected guard={!signedIn && customerApp.signedIn}>
+      <Stack.Protected guard={customerApp.signedIn}>
         <Stack.Screen name="(customer)/(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="(customer)/product/[id]" options={{ title: t('stack.customerProduct') }} />
         <Stack.Screen name="(customer)/cart" options={{ title: t('stack.customerCart') }} />
         <Stack.Screen name="(customer)/order/[id]" options={{ title: t('stack.customerOrder') }} />
       </Stack.Protected>
-      <Stack.Protected guard={anonymous}>
+      <Stack.Protected guard={!customerApp.signedIn}>
         <Stack.Screen name="index" options={{ headerShown: false }} />
-        <Stack.Screen name="login" options={{ headerShown: false }} />
         <Stack.Screen name="customer-register" options={{ title: t('stack.customerRegister') }} />
       </Stack.Protected>
     </Stack>
@@ -100,26 +74,18 @@ export default function RootLayout() {
   return (
     <ErrorBoundary>
     <Frame>
-      <AppProvider
+      <CustomerAppProvider
         fallback={
           <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.green }}>
             <ActivityIndicator size="large" color={colors.primary} />
           </View>
         }
       >
-        <CustomerAppProvider
-          fallback={
-            <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.green }}>
-              <ActivityIndicator size="large" color={colors.primary} />
-            </View>
-          }
-        >
-          <LangProvider dict={STRINGS}>
-            <StatusBar style="light" />
-            <Routes />
-          </LangProvider>
-        </CustomerAppProvider>
-      </AppProvider>
+        <LangProvider dict={STRINGS}>
+          <StatusBar style="light" />
+          <Routes />
+        </LangProvider>
+      </CustomerAppProvider>
     </Frame>
     </ErrorBoundary>
   );
