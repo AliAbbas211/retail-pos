@@ -93,3 +93,38 @@ export function swatchFor(id: string, palette: readonly Swatch[] = vividPalette)
   for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0;
   return palette[h % palette.length]!;
 }
+
+/**
+ * A real-world photo search term for each category -- deliberately generic nouns (not a brand name)
+ * so a stock-photo search for them returns an actual milk carton for dairy, an actual soap bar for
+ * personal care, and so on, instead of something unrelated.
+ */
+const SEARCH_TERM_BY_ICON: Record<IconKey, string> = {
+  egg: 'eggs',
+  drink: 'soft-drink-bottle',
+  dairy: 'milk-carton',
+  snack: 'potato-chips',
+  bakery: 'bread-loaf',
+  produce: 'fresh-vegetables',
+  spice: 'spices',
+  personalCare: 'soap-bar',
+  household: 'laundry-detergent',
+  grocery: 'rice-grocery',
+  generic: 'grocery-shelf',
+};
+
+/**
+ * A stable, hotlinkable photo URL for a product, picked from its NAME (via `categoryIconKey`), not
+ * at random -- a "Nestle Milk Pack" always gets a milk photo, a "Lifebuoy Soap" always gets a soap
+ * photo, and the same product always gets the same photo (no reshuffle on reload). Backed by
+ * loremflickr.com (free, no key, real Flickr photos by keyword); `lock` pins one specific photo id
+ * per name instead of a random one of the keyword's matches.
+ */
+export function nameMatchedPhotoUrl(name: string, w: number, h: number): string {
+  const icon = categoryIconKey(name);
+  const term = SEARCH_TERM_BY_ICON[icon];
+  let h2 = 0;
+  for (let i = 0; i < name.length; i++) h2 = (h2 * 31 + name.charCodeAt(i)) >>> 0;
+  const lock = (h2 % 200) + 1;
+  return `https://loremflickr.com/${w}/${h}/${encodeURIComponent(term)}?lock=${lock}`;
+}

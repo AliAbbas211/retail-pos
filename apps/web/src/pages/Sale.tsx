@@ -1,5 +1,5 @@
 import { useMemo, useState, type KeyboardEvent } from 'react';
-import { categoryIconKey, discountExceedsCashierLimit, formatRs, vividPalette, type Discount, type IconKey } from '@retail-pos/core';
+import { categoryIconKey, discountExceedsCashierLimit, formatRs, nameMatchedPhotoUrl, vividPalette, type Discount, type IconKey } from '@retail-pos/core';
 import { buildReceipt, parseRupees, planPayment, renderReceipt, toAscii, toEscPos, toQuoteInput } from '@retail-pos/pos-kit';
 import { whatsappNumber, type PaymentMethod, type ProductSnapshot } from '@retail-pos/sync-client';
 import { useApp } from '../lib/app';
@@ -60,7 +60,7 @@ function ProductTile({ product, onAdd, imageUrl }: { product: ProductSnapshot; o
   const swatch = vividPalette[Math.abs(hashCode(product.id)) % vividPalette.length];
   const [failed, setFailed] = useState(false);
   const [justAdded, setJustAdded] = useState(false);
-  const src = failed ? undefined : (imageUrl ?? dummyPhotoUrl(`prod-${product.id}`, 200, 200));
+  const src = failed ? undefined : (imageUrl ?? nameMatchedPhotoUrl(product.name, 200, 200));
   return (
     <button
       type="button"

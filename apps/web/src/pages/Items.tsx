@@ -1,41 +1,87 @@
-import { useCallback, useEffect, useState } from 'react';
-import { formatRs, stockStatus, toCsv, type Paisa } from '@retail-pos/core';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { categoryIconKey, formatRs, nameMatchedPhotoUrl, stockStatus, swatchFor, toCsv, type IconKey, type Paisa } from '@retail-pos/core';
 import type { ProductSnapshot } from '@retail-pos/sync-client';
 import { useApp } from '../lib/app';
 import { downloadCsv } from '../lib/download';
 import { errorText } from '../lib/errors';
+import { Icon } from '../lib/icons';
 import { useLang } from '../lib/i18n';
 
 const rupees = (paisa: number | undefined) => (paisa === undefined ? '' : (paisa / 100).toFixed(2));
 
+/** Same groups as the cashier screen (Sale.tsx) and the customer app, so an item always sits under
+ * the same category heading everywhere in the system. */
+const CATEGORIES: ReadonlyArray<IconKey> = ['produce', 'bakery', 'dairy', 'egg', 'drink', 'snack', 'spice', 'grocery', 'household', 'personalCare', 'generic'];
+
+type Draft = { name: string; barcode: string; unit: string; costPrice: string; salePrice: string; openingStock: string };
+const BLANK_DRAFT: Draft = { name: '', barcode: '', unit: 'pc', costPrice: '', salePrice: '', openingStock: '' };
+
+function toPaisa(rs: string): number | undefined {
+  const n = Number(rs.trim());
+  return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) : undefined;
+}
+
+/** A catalog item's card photo: a real uploaded photo if the shop has one, else a stable photo
+ * picked from the item's own name (milk products get a milk photo, soap gets a soap photo, etc.) --
+ * never a random, unrelated picture. */
+function ItemPhoto({ product, imageUrl }: { product: ProductSnapshot; imageUrl: string | undefined }) {
+  const [failed, setFailed] = useState(false);
+  const swatch = swatchFor(product.id);
+  const src = failed ? undefined : (imageUrl ?? nameMatchedPhotoUrl(product.name, 200, 200));
+  return src ? (
+    <img src={src} alt="" className="item-card-img" onError={() => setFailed(true)} loading="lazy" />
+  ) : (
+    <span className="item-card-img item-card-fallback" style={{ background: swatch.bg, color: swatch.fg }}>
+      <Icon name={categoryIconKey(product.name)} size={28} />
+    </span>
+  );
+}
+
 export default function Items() {
-  const { core } = useApp();
+  const { core, syncNow, version } = useApp();
   const { lang, t } = useLang();
+  const canManage = core.session.can('products.manage');
+
   const [text, setText] = useState('');
-  const [items, setItems] = useState<ProductSnapshot[]>();
+  const [view, setView] = useState<'all' | IconKey>('all');
   const [error, setError] = useState('');
 
-  const load = useCallback(
-    async (search: string) => {
-      setError('');
-      try {
-        const path = search.trim() ? `/products?search=${encodeURIComponent(search.trim())}` : '/products';
-        setItems((await core.transport.request('GET', path)) as ProductSnapshot[]);
-      } catch (e) {
-        setItems(undefined);
-        setError(errorText(e, lang));
-      }
-    },
-    [core, lang],
-  );
+  const [editing, setEditing] = useState<ProductSnapshot | 'new' | null>(null);
+  const [draft, setDraft] = useState<Draft>(BLANK_DRAFT);
+  const [formError, setFormError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    setError('');
+    try {
+      await syncNow();
+    } catch (e) {
+      setError(errorText(e, lang));
+    }
+  }, [syncNow, lang]);
 
   useEffect(() => {
-    const t = setTimeout(() => void load(text), text ? 300 : 0);
-    return () => clearTimeout(t);
-  }, [text, load]);
+    void load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const allProducts = useMemo(() => core.cache.products(), [core, version]);
+  const categoryCounts = useMemo(() => {
+    const counts = new Map<IconKey, number>();
+    for (const p of allProducts) {
+      const key = categoryIconKey(p.name);
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    return counts;
+  }, [allProducts]);
+
+  const items = useMemo(() => {
+    const base = text.trim() ? core.cache.search(text) : view === 'all' ? allProducts : allProducts.filter((p) => categoryIconKey(p.name) === view);
+    return base;
+  }, [core, text, view, allProducts, version]);
 
   function exportCsv() {
-    if (!items || items.length === 0) return;
+    if (items.length === 0) return;
     const rows = [
       [t('items.csv.name'), t('items.csv.barcode'), t('items.csv.unit'), t('items.csv.stock'), t('items.csv.costRate'), t('items.csv.saleRate')],
       ...items.map((p) => [p.name, p.barcode ?? '', p.unit, p.onHand, rupees(p.costPrice), (p.salePrice / 100).toFixed(2)]),
@@ -43,39 +89,123 @@ export default function Items() {
     downloadCsv(`items-${new Date().toISOString().slice(0, 10)}.csv`, toCsv(rows));
   }
 
+  function openNew() {
+    setDraft({ ...BLANK_DRAFT, unit: 'pc' });
+    setFormError('');
+    setEditing('new');
+  }
+
+  function openEdit(p: ProductSnapshot) {
+    setDraft({ name: p.name, barcode: p.barcode ?? '', unit: p.unit, costPrice: rupees(p.costPrice), salePrice: rupees(p.salePrice), openingStock: '' });
+    setFormError('');
+    setEditing(p);
+  }
+
+  async function save() {
+    if (!draft.name.trim()) {
+      setFormError(t('items.nameRequired'));
+      return;
+    }
+    const costPrice = draft.costPrice.trim() ? toPaisa(draft.costPrice) : 0;
+    const salePrice = toPaisa(draft.salePrice);
+    if (costPrice === undefined || salePrice === undefined) {
+      setFormError(t('errors.VALIDATION_FAILED'));
+      return;
+    }
+    setBusy(true);
+    setFormError('');
+    try {
+      if (editing === 'new') {
+        const openingStock = draft.openingStock.trim() ? Number(draft.openingStock) : undefined;
+        await core.catalog.createProduct({
+          name: draft.name.trim(),
+          ...(draft.barcode.trim() && { barcode: draft.barcode.trim() }),
+          unit: draft.unit.trim() || 'pc',
+          costPrice,
+          salePrice,
+          ...(openingStock !== undefined && { openingStock }),
+        });
+      } else if (editing) {
+        await core.catalog.updateProduct(editing.id, {
+          name: draft.name.trim(),
+          barcode: draft.barcode.trim(),
+          costPrice,
+          salePrice,
+        });
+      }
+      setEditing(null);
+    } catch (e) {
+      setFormError(errorText(e, lang));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <div>
-      <h1 className="page-title">{t('nav.items')}</h1>
-      <div className="search-row" style={{ justifyContent: 'space-between' }}>
-        <input placeholder={t('common.itemSearchPlaceholder')} value={text} onChange={(e) => setText(e.target.value)} />
-        <button className="btn btn-secondary" disabled={!items || items.length === 0} onClick={exportCsv}>
-          {t('items.exportButton')}
-        </button>
-      </div>
-      {error ? <div className="msg msg-danger">{error}</div> : null}
-      <div className="card" style={{ padding: 0 }}>
-        <table>
-          <thead>
-            <tr><th>{t('common.name')}</th><th>{t('items.unit')}</th><th style={{ textAlign: 'right' }}>{t('items.stock')}</th><th style={{ textAlign: 'right' }}>{t('items.cost')}</th><th style={{ textAlign: 'right' }}>{t('items.saleRate')}</th></tr>
-          </thead>
-          <tbody>
-            {(items ?? []).map((p) => {
+      <h1 className="page-title">{t('items.manageTitle')}</h1>
+
+      <div className="items-layout">
+        <div className="items-sidebar">
+          <button type="button" className={`items-sidebar-row${view === 'all' ? ' active' : ''}`} onClick={() => setView('all')}>
+            <span>{t('category.all')}</span>
+            <span className="items-sidebar-count">{allProducts.length}</span>
+          </button>
+          {CATEGORIES.map((key) => (
+            <button type="button" key={key} className={`items-sidebar-row${view === key ? ' active' : ''}`} onClick={() => setView(key)}>
+              <span>{t(`category.${key}`)}</span>
+              <span className="items-sidebar-count">{categoryCounts.get(key) ?? 0}</span>
+            </button>
+          ))}
+        </div>
+
+        <div className="items-main">
+          <div className="search-row" style={{ justifyContent: 'space-between' }}>
+            <input placeholder={t('common.itemSearchPlaceholder')} value={text} onChange={(e) => setText(e.target.value)} />
+            <button className="btn btn-secondary" disabled={items.length === 0} onClick={exportCsv}>
+              {t('items.exportButton')}
+            </button>
+          </div>
+          {error ? <div className="msg msg-danger">{error}</div> : null}
+
+          {editing ? (
+            <div className="card">
+              <h2>{editing === 'new' ? t('items.addModalTitle') : t('items.editModalTitle')}</h2>
+              <div className="field"><label>{t('common.name')}</label><input value={draft.name} onChange={(e) => setDraft((d) => ({ ...d, name: e.target.value }))} style={{ width: '100%' }} autoFocus /></div>
+              <div className="field"><label>{t('items.barcode')}</label><input value={draft.barcode} onChange={(e) => setDraft((d) => ({ ...d, barcode: e.target.value }))} style={{ width: '100%' }} /></div>
+              {editing === 'new' ? <div className="field"><label>{t('items.unit')}</label><input value={draft.unit} onChange={(e) => setDraft((d) => ({ ...d, unit: e.target.value }))} style={{ width: '100%' }} /></div> : null}
+              <div className="field"><label>{t('items.costRate')}</label><input value={draft.costPrice} onChange={(e) => setDraft((d) => ({ ...d, costPrice: e.target.value }))} inputMode="decimal" style={{ width: '100%' }} /></div>
+              <div className="field"><label>{t('items.saleRateRs')}</label><input value={draft.salePrice} onChange={(e) => setDraft((d) => ({ ...d, salePrice: e.target.value }))} inputMode="decimal" style={{ width: '100%' }} /></div>
+              {editing === 'new' ? <div className="field"><label>{t('items.openingStock')}</label><input value={draft.openingStock} onChange={(e) => setDraft((d) => ({ ...d, openingStock: e.target.value }))} inputMode="numeric" style={{ width: '100%' }} /></div> : null}
+              {formError ? <div className="msg msg-danger">{formError}</div> : null}
+              <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
+                <button className="btn btn-primary" disabled={busy} onClick={save}>{busy ? t('common.wait') : t('common.save')}</button>
+                <button className="btn btn-secondary" disabled={busy} onClick={() => setEditing(null)}>{t('common.cancel')}</button>
+              </div>
+            </div>
+          ) : null}
+
+          <div className="item-card-grid">
+            {canManage ? (
+              <button type="button" className="item-add-tile" onClick={openNew}>
+                <span className="item-add-tile-plus">+</span>
+                <span>{t('items.addNewTile')}</span>
+              </button>
+            ) : null}
+            {items.map((p) => {
               const status = stockStatus(p.onHand, p.reorderLevel);
               return (
-                <tr key={p.id}>
-                  <td>{p.name}</td>
-                  <td>{p.unit}</td>
-                  <td style={{ textAlign: 'right' }}>
-                    {p.onHand} {status !== 'OK' ? <span className={`pill ${status === 'OUT' ? 'pill-danger' : 'pill-danger'}`} style={{ marginLeft: 6 }}>{status === 'OUT' ? t('items.outOfStock') : t('items.lowStock')}</span> : null}
-                  </td>
-                  <td style={{ textAlign: 'right' }}>{p.costPrice !== undefined ? formatRs(p.costPrice as Paisa) : '—'}</td>
-                  <td style={{ textAlign: 'right' }}>{formatRs(p.salePrice)}</td>
-                </tr>
+                <button type="button" key={p.id} className="item-card" onClick={() => canManage && openEdit(p)}>
+                  <ItemPhoto product={p} imageUrl={core.catalog.imageUrl(p.id)} />
+                  {status !== 'OK' ? <span className={`item-card-stock-pill ${status === 'OUT' ? 'pill-danger' : 'pill-danger'}`}>{status === 'OUT' ? t('items.outOfStock') : t('items.lowStock')}</span> : null}
+                  <span className="item-card-name">{p.name}</span>
+                  <span className="item-card-price">{formatRs(p.salePrice)}</span>
+                </button>
               );
             })}
-          </tbody>
-        </table>
-        {items && items.length === 0 ? <div className="empty">{text ? t('items.noneFound') : t('items.noneYet')}</div> : null}
+          </div>
+          {items.length === 0 ? <div className="empty">{text ? t('items.noneFound') : view === 'all' ? t('items.noneYet') : t('items.inThisCategory')}</div> : null}
+        </div>
       </div>
     </div>
   );
