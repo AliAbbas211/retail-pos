@@ -13,8 +13,19 @@ const rupees = (paisa: number | undefined) => (paisa === undefined ? '' : (paisa
  * the same category heading everywhere in the system. */
 const CATEGORIES: ReadonlyArray<IconKey> = ['produce', 'bakery', 'dairy', 'egg', 'drink', 'snack', 'spice', 'grocery', 'household', 'personalCare', 'generic'];
 
-type Draft = { name: string; barcode: string; unit: string; costPrice: string; salePrice: string; openingStock: string };
-const BLANK_DRAFT: Draft = { name: '', barcode: '', unit: 'pc', costPrice: '', salePrice: '', openingStock: '' };
+type Draft = {
+  name: string;
+  barcode: string;
+  unit: string;
+  costPrice: string;
+  salePrice: string;
+  openingStock: string;
+  /** "Max N boxes/cartons per order (or per day)" -- off by default. */
+  limitOn: boolean;
+  limitQty: string;
+  limitPeriod: 'PER_ORDER' | 'PER_DAY';
+};
+const BLANK_DRAFT: Draft = { name: '', barcode: '', unit: 'pc', costPrice: '', salePrice: '', openingStock: '', limitOn: false, limitQty: '', limitPeriod: 'PER_ORDER' };
 
 function toPaisa(rs: string): number | undefined {
   const n = Number(rs.trim());
@@ -97,7 +108,17 @@ export default function Items() {
   }
 
   function openEdit(p: ProductSnapshot) {
-    setDraft({ name: p.name, barcode: p.barcode ?? '', unit: p.unit, costPrice: rupees(p.costPrice), salePrice: rupees(p.salePrice), openingStock: '' });
+    setDraft({
+      name: p.name,
+      barcode: p.barcode ?? '',
+      unit: p.unit,
+      costPrice: rupees(p.costPrice),
+      salePrice: rupees(p.salePrice),
+      openingStock: '',
+      limitOn: p.purchaseLimit !== undefined,
+      limitQty: p.purchaseLimit ? String(p.purchaseLimit.quantity) : '',
+      limitPeriod: p.purchaseLimit?.period ?? 'PER_ORDER',
+    });
     setFormError('');
     setEditing(p);
   }
@@ -113,6 +134,12 @@ export default function Items() {
       setFormError(t('errors.VALIDATION_FAILED'));
       return;
     }
+    const limitQty = draft.limitOn ? Number(draft.limitQty) : undefined;
+    if (draft.limitOn && !(Number.isFinite(limitQty) && (limitQty as number) > 0)) {
+      setFormError(t('errors.VALIDATION_FAILED'));
+      return;
+    }
+    const purchaseLimit = limitQty !== undefined ? { quantity: limitQty, period: draft.limitPeriod } : undefined;
     setBusy(true);
     setFormError('');
     try {
@@ -125,6 +152,7 @@ export default function Items() {
           costPrice,
           salePrice,
           ...(openingStock !== undefined && { openingStock }),
+          ...(purchaseLimit && { purchaseLimit }),
         });
       } else if (editing) {
         await core.catalog.updateProduct(editing.id, {
@@ -133,6 +161,11 @@ export default function Items() {
           costPrice,
           salePrice,
         });
+        const hadLimit = editing.purchaseLimit !== undefined;
+        const limitChanged = purchaseLimit
+          ? editing.purchaseLimit?.quantity !== purchaseLimit.quantity || editing.purchaseLimit?.period !== purchaseLimit.period
+          : hadLimit;
+        if (limitChanged) await core.catalog.setPurchaseLimit(editing.id, purchaseLimit ?? null);
       }
       setEditing(null);
     } catch (e) {
@@ -178,6 +211,27 @@ export default function Items() {
               <div className="field"><label>{t('items.costRate')}</label><input value={draft.costPrice} onChange={(e) => setDraft((d) => ({ ...d, costPrice: e.target.value }))} inputMode="decimal" style={{ width: '100%' }} /></div>
               <div className="field"><label>{t('items.saleRateRs')}</label><input value={draft.salePrice} onChange={(e) => setDraft((d) => ({ ...d, salePrice: e.target.value }))} inputMode="decimal" style={{ width: '100%' }} /></div>
               {editing === 'new' ? <div className="field"><label>{t('items.openingStock')}</label><input value={draft.openingStock} onChange={(e) => setDraft((d) => ({ ...d, openingStock: e.target.value }))} inputMode="numeric" style={{ width: '100%' }} /></div> : null}
+              <div className="field">
+                <label>
+                  <input type="checkbox" checked={draft.limitOn} onChange={(e) => setDraft((d) => ({ ...d, limitOn: e.target.checked }))} />
+                  {' '}{t('items.purchaseLimitOn')}
+                </label>
+                {draft.limitOn ? (
+                  <div style={{ display: 'flex', gap: 8, marginTop: 6 }}>
+                    <input
+                      value={draft.limitQty}
+                      onChange={(e) => setDraft((d) => ({ ...d, limitQty: e.target.value }))}
+                      inputMode="numeric"
+                      placeholder={t('items.purchaseLimitQty')}
+                      style={{ width: '45%' }}
+                    />
+                    <select value={draft.limitPeriod} onChange={(e) => setDraft((d) => ({ ...d, limitPeriod: e.target.value as 'PER_ORDER' | 'PER_DAY' }))} style={{ width: '55%' }}>
+                      <option value="PER_ORDER">{t('items.purchaseLimitPerOrder')}</option>
+                      <option value="PER_DAY">{t('items.purchaseLimitPerDay')}</option>
+                    </select>
+                  </div>
+                ) : null}
+              </div>
               {formError ? <div className="msg msg-danger">{formError}</div> : null}
               <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
                 <button className="btn btn-primary" disabled={busy} onClick={save}>{busy ? t('common.wait') : t('common.save')}</button>

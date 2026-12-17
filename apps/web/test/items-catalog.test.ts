@@ -39,6 +39,13 @@ describe('Items.tsx data flow (category grouping + permission gating)', () => {
     expect(results.map((p) => p.id)).toEqual(['p2']);
   });
 
+  it('keeps a purchase limit on a product through the cache, so the edit form can show it (a box/carton item limited to N per order)', async () => {
+    const core = await buildCore();
+    await core.cache.upsertProduct({ id: 'p1', name: 'Ghee Carton (12 tins)', unit: 'CARTON', salePrice: 560000, onHand: 4, purchaseLimit: { quantity: 5, period: 'PER_ORDER' } });
+    const saved = core.cache.products().find((p) => p.id === 'p1');
+    expect(saved?.purchaseLimit).toEqual({ quantity: 5, period: 'PER_ORDER' });
+  });
+
   it('a cashier cannot manage items, but an owner can (gates the "+ Add New Item" tile)', async () => {
     localStorage.setItem('session', JSON.stringify({ token: 'tok-1', user: { id: 'u1', name: 'Cashier', role: 'CASHIER', branchId: 'b1' } }));
     const cashierCore = await buildCore();

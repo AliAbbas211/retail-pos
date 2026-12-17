@@ -63,7 +63,10 @@ export default function ProductDetail() {
           <Ionicons name="remove" size={22} color={colors.green} />
         </Pressable>
         <Text style={{ fontSize: 22, fontFamily: fonts.bold, minWidth: 40, textAlign: 'center' }}>{qty}</Text>
-        <Pressable onPress={() => setQty((q) => q + 1)} style={s.iconButton}>
+        <Pressable
+          onPress={() => setQty((q) => (product.purchaseLimit?.period === 'PER_ORDER' ? Math.min(product.purchaseLimit.quantity, q + 1) : q + 1))}
+          style={s.iconButton}
+        >
           <Ionicons name="add" size={22} color={colors.green} />
         </Pressable>
       </View>

@@ -1,9 +1,12 @@
+import type { PurchaseLimit } from '@retail-pos/core';
 import type { LocalCache } from './cache';
 import { TransportError, type CustomerSnapshot, type ProductSnapshot } from './types';
 
+export type { PurchaseLimit };
+
 /** Anything that can make an authenticated call to the server (HttpTransport does). */
 export interface Requester {
-  request(method: 'GET' | 'POST' | 'PATCH' | 'PUT', path: string, body?: unknown): Promise<unknown>;
+  request(method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE', path: string, body?: unknown): Promise<unknown>;
   /** The full address of a path on the server, when it can say (HttpTransport can). */
   urlFor?(path: string): string;
 }
@@ -23,6 +26,9 @@ export interface NewProduct {
   salePrice: number;
   openingStock?: number;
   reorderLevel?: number;
+  /** Caps how much ONE order/day of this item a customer may take -- a box/carton item the shop
+   * only has a few of, say. Left out = no cap. Can also be set or changed later with setPurchaseLimit(). */
+  purchaseLimit?: PurchaseLimit;
 }
 
 export interface ProductChanges {
@@ -80,6 +86,8 @@ export class CatalogError extends Error {
 }
 
 const isPaisa = (n: unknown): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 0;
+const limitIsValid = (limit: PurchaseLimit | undefined): boolean =>
+  limit === undefined || (Number.isFinite(limit.quantity) && limit.quantity > 0 && (limit.period === 'PER_ORDER' || limit.period === 'PER_DAY'));
 
 /**
  * Items are created on the server (they need to be the same on every phone), so this needs the internet,
@@ -100,7 +108,8 @@ export class Catalog {
       isPaisa(input.salePrice) &&
       input.salePrice > 0 &&
       (input.openingStock === undefined || (Number.isFinite(input.openingStock) && input.openingStock >= 0)) &&
-      (input.reorderLevel === undefined || (Number.isFinite(input.reorderLevel) && input.reorderLevel >= 0));
+      (input.reorderLevel === undefined || (Number.isFinite(input.reorderLevel) && input.reorderLevel >= 0)) &&
+      limitIsValid(input.purchaseLimit);
     if (!valid) throw new CatalogError('VALIDATION_FAILED');
     if (barcode && !/^[0-9]{6,14}$/.test(barcode)) throw new CatalogError('BARCODE_INVALID');
     if (barcode && this.cache.byBarcode(barcode)) throw new CatalogError('BARCODE_TAKEN');
@@ -113,6 +122,7 @@ export class Catalog {
       salePrice: input.salePrice,
       ...(input.openingStock !== undefined && { openingStock: input.openingStock }),
       ...(input.reorderLevel !== undefined && { reorderLevel: input.reorderLevel }),
+      ...(input.purchaseLimit !== undefined && { purchaseLimit: input.purchaseLimit }),
     };
 
     const made = await this.send('/products', body);
@@ -177,6 +187,21 @@ export class Catalog {
     return latest;
   }
 
+  /**
+   * Caps how much of this item ONE order (or one day) may take -- for a box/carton item the shop
+   * only has a few of, say "max 5 per order". Pass `null` to remove the cap. Needs the internet.
+   */
+  async setPurchaseLimit(productId: string, limit: PurchaseLimit | null): Promise<ProductSnapshot> {
+    if (!this.cache.products().some((p) => p.id === productId)) throw new CatalogError('VALIDATION_FAILED');
+    if (limit !== null && !limitIsValid(limit)) throw new CatalogError('VALIDATION_FAILED');
+    const made = limit === null
+      ? await this.send(`/products/${productId}/purchase-limit`, undefined, 'DELETE')
+      : await this.send(`/products/${productId}/purchase-limit`, limit, 'PUT');
+    if (!made || typeof made.id !== 'string') throw new CatalogError('UNKNOWN');
+    await this.cache.upsertProduct(made);
+    return made;
+  }
+
   /** Give an item a picture (the phone shrinks it first). Needs the internet. */
   async setImage(productId: string, picture: PictureInput): Promise<ProductSnapshot> {
     if (!this.cache.products().some((p) => p.id === productId)) throw new CatalogError('VALIDATION_FAILED');
@@ -194,7 +219,7 @@ export class Catalog {
     return this.api.urlFor(`/products/${productId}/image?v=${version}`);
   }
 
-  private async send<T = ProductSnapshot>(path: string, body: unknown, method: 'POST' | 'PATCH' | 'PUT' = 'POST'): Promise<T> {
+  private async send<T = ProductSnapshot>(path: string, body: unknown, method: 'POST' | 'PATCH' | 'PUT' | 'DELETE' = 'POST'): Promise<T> {
     try {
       return (await this.api.request(method, path, body)) as T;
     } catch (e) {

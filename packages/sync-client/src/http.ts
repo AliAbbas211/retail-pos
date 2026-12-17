@@ -42,7 +42,7 @@ export class HttpTransport implements Transport {
   }
 
   /** Any other call to the server (item and customer screens): same token, timeout and error mapping as sync. */
-  request(method: 'GET' | 'POST' | 'PATCH' | 'PUT', path: string, payload?: unknown): Promise<unknown> {
+  request(method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE', path: string, payload?: unknown): Promise<unknown> {
     return this.call(method, path, payload);
   }
 
@@ -51,7 +51,7 @@ export class HttpTransport implements Transport {
     return this.base + path;
   }
 
-  private async call(method: 'GET' | 'POST' | 'PATCH' | 'PUT', path: string, payload?: unknown): Promise<unknown> {
+  private async call(method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE', path: string, payload?: unknown): Promise<unknown> {
     const token = this.o.getToken();
     if (!token) throw new TransportError('AUTH', 'NO_TOKEN');
 

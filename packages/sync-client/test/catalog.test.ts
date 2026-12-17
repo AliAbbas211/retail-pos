@@ -89,6 +89,16 @@ describe('Catalog.createProduct', () => {
     expect(cache.products()).toHaveLength(0);
   });
 
+  it('sends a purchase limit along with the item when one is given (a box/carton item with few on hand)', async () => {
+    await catalog.createProduct({ ...cigarettes, purchaseLimit: { quantity: 5, period: 'PER_ORDER' } });
+    expect(sent[0]?.body).toMatchObject({ purchaseLimit: { quantity: 5, period: 'PER_ORDER' } });
+  });
+
+  it('refuses a bad purchase limit before asking the server', async () => {
+    await expect(catalog.createProduct({ ...cigarettes, purchaseLimit: { quantity: 0, period: 'PER_ORDER' } })).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+    await expect(catalog.createProduct({ ...cigarettes, purchaseLimit: { quantity: 5, period: 'WEEKLY' as never } })).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+  });
+
   it("passes on the server's own reason, e.g. a barcode another phone just used", async () => {
     reply = () => {
       throw new TransportError('BAD_REQUEST', 'BARCODE_TAKEN', 409);
@@ -201,6 +211,40 @@ describe('Catalog.updateProduct', () => {
     await expect(catalog.updateProduct('p1', { name: 'X' })).rejects.toMatchObject({ code: 'NOT_ALLOWED' });
     reply = () => { throw new TransportError('BAD_REQUEST', 'BARCODE_TAKEN'); };
     await expect(catalog.updateProduct('p1', { barcode: '77777777' })).rejects.toMatchObject({ code: 'BARCODE_TAKEN' });
+  });
+});
+
+describe('Catalog.setPurchaseLimit', () => {
+  const box = { id: 'p1', name: 'Ghee Carton (12 tins)', unit: 'CARTON', costPrice: 500000, salePrice: 560000, onHand: 4 };
+  beforeEach(async () => {
+    await cache.upsertProduct(box);
+  });
+
+  it('PUTs the new limit and shows the result at once (the shop only has a few cartons)', async () => {
+    reply = () => ({ ...box, purchaseLimit: { quantity: 5, period: 'PER_ORDER' } });
+    const made = await catalog.setPurchaseLimit('p1', { quantity: 5, period: 'PER_ORDER' });
+    expect(sent).toEqual([{ method: 'PUT', path: '/products/p1/purchase-limit', body: { quantity: 5, period: 'PER_ORDER' } }]);
+    expect(made.purchaseLimit).toEqual({ quantity: 5, period: 'PER_ORDER' });
+    expect(cache.products().find((p) => p.id === 'p1')?.purchaseLimit).toEqual({ quantity: 5, period: 'PER_ORDER' });
+  });
+
+  it('DELETEs to remove the limit, with no body', async () => {
+    reply = () => ({ ...box });
+    await catalog.setPurchaseLimit('p1', null);
+    expect(sent).toEqual([{ method: 'DELETE', path: '/products/p1/purchase-limit', body: undefined }]);
+  });
+
+  it('refuses an unknown item or a bad limit before asking the server', async () => {
+    await expect(catalog.setPurchaseLimit('nope', { quantity: 5, period: 'PER_ORDER' })).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+    await expect(catalog.setPurchaseLimit('p1', { quantity: -1, period: 'PER_ORDER' })).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+    expect(sent).toHaveLength(0);
+  });
+
+  it('turns server answers into friendly errors', async () => {
+    reply = () => { throw new TransportError('NETWORK', 'down'); };
+    await expect(catalog.setPurchaseLimit('p1', { quantity: 5, period: 'PER_ORDER' })).rejects.toMatchObject({ code: 'NEEDS_INTERNET' });
+    reply = () => { throw new TransportError('AUTH', 'no', 403); };
+    await expect(catalog.setPurchaseLimit('p1', { quantity: 5, period: 'PER_ORDER' })).rejects.toMatchObject({ code: 'NOT_ALLOWED' });
   });
 });
 
