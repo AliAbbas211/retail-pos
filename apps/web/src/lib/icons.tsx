@@ -14,6 +14,7 @@ export type IconName =
   | 'clock'
   | 'download'
   | 'settings'
+  | 'reports'
   | 'logo'
   | 'snack'
   | 'drink'
@@ -115,6 +116,14 @@ const paths: Record<IconName, React.ReactNode> = {
     <>
       <circle cx="12" cy="12" r="3.2" />
       <path d="M19.4 13a7.6 7.6 0 0 0 0-2l2-1.5-2-3.5-2.3.7a7.5 7.5 0 0 0-1.7-1l-.3-2.4h-4l-.3 2.4a7.5 7.5 0 0 0-1.7 1l-2.3-.7-2 3.5L6.6 11a7.6 7.6 0 0 0 0 2l-2 1.5 2 3.5 2.3-.7a7.5 7.5 0 0 0 1.7 1l.3 2.4h4l.3-2.4a7.5 7.5 0 0 0 1.7-1l2.3.7 2-3.5z" />
+    </>
+  ),
+  reports: (
+    <>
+      <path d="M4 20V10" />
+      <path d="M11 20V4" />
+      <path d="M18 20v-7" />
+      <path d="M3 20h18" />
     </>
   ),
   logo: (
