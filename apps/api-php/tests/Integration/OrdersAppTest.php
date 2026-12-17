@@ -194,9 +194,118 @@ final class OrdersAppTest extends TestCase
         $this->assertSame(200, $ok);
         $this->assertSame('ACCEPTED', $accepted['status']);
 
-        [$bad, $err] = $this->call('PATCH', '/staff/orders/' . $order['id'] . '/status', ['status' => 'COMPLETED'], $mgr);
+        [$bad, $err] = $this->call('PATCH', '/staff/orders/' . $order['id'] . '/status', ['status' => 'PENDING'], $mgr);
         $this->assertSame(409, $bad);
         $this->assertSame('TRANSITION_INVALID', $err['error']);
+    }
+
+    /** The generic status route must not let staff reach COMPLETED directly -- that would skip
+     * payment collection. Only POST /staff/orders/:id/complete may complete an order. */
+    public function testGenericStatusRouteRejectsCompletedSoStaffCannotSkipPayment(): void
+    {
+        $productId = $this->product('b1');
+        $c = $this->customer('b1', '0300-16');
+        [, $order] = $this->call('POST', '/orders', ['clientId' => 'cli-nocomplete', 'items' => [['productId' => $productId, 'quantity' => 1]]], $c);
+        $mgr = $this->manager('b1');
+        $this->call('PATCH', '/staff/orders/' . $order['id'] . '/status', ['status' => 'ACCEPTED'], $mgr);
+        $this->call('PATCH', '/staff/orders/' . $order['id'] . '/status', ['status' => 'READY'], $mgr);
+
+        [$status] = $this->call('PATCH', '/staff/orders/' . $order['id'] . '/status', ['status' => 'COMPLETED'], $mgr);
+        $this->assertSame(400, $status);
+    }
+
+    public function testCompletingAReadyOrderDeductsStockAndGeneratesABill(): void
+    {
+        $productId = $this->product('b1', 20000);
+        $c = $this->customer('b1', '0300-17');
+        [, $order] = $this->call('POST', '/orders', ['clientId' => 'cli-done', 'items' => [['productId' => $productId, 'quantity' => 2]]], $c);
+        $mgr = $this->manager('b1');
+        $this->call('PATCH', '/staff/orders/' . $order['id'] . '/status', ['status' => 'ACCEPTED'], $mgr);
+        $this->call('PATCH', '/staff/orders/' . $order['id'] . '/status', ['status' => 'READY'], $mgr);
+
+        [$status, $result] = $this->call('POST', '/staff/orders/' . $order['id'] . '/complete', ['payments' => [['method' => 'CASH', 'amount' => 40000]]], $mgr);
+        $this->assertSame(200, $status);
+        $this->assertSame('COMPLETED', $result['order']['status']);
+        $this->assertSame(40000, $result['sale']['netTotal']);
+
+        [, $sales] = $this->call('GET', '/sales', null, $mgr);
+        $this->assertCount(1, array_filter($sales, static fn (array $s) => ($s['clientId'] ?? null) === 'order-' . $order['id']));
+    }
+
+    public function testCompletingWithPartCreditPutsTheRestOnTheCustomersUdhaar(): void
+    {
+        $productId = $this->product('b1', 10000);
+        $c = $this->customer('b1', '0300-21');
+        [, $order] = $this->call('POST', '/orders', ['clientId' => 'cli-credit', 'items' => [['productId' => $productId, 'quantity' => 1]]], $c);
+        $mgr = $this->manager('b1');
+        $this->call('PATCH', '/staff/orders/' . $order['id'] . '/status', ['status' => 'ACCEPTED'], $mgr);
+        $this->call('PATCH', '/staff/orders/' . $order['id'] . '/status', ['status' => 'READY'], $mgr);
+
+        [$status, $result] = $this->call('POST', '/staff/orders/' . $order['id'] . '/complete', ['payments' => [['method' => 'CASH', 'amount' => 6000]], 'creditAmount' => 4000], $mgr);
+        $this->assertSame(200, $status);
+        $this->assertSame(4000, $result['sale']['creditAmount']);
+    }
+
+    public function testCompletingANonReadyOrderIs409(): void
+    {
+        $productId = $this->product('b1');
+        $c = $this->customer('b1', '0300-18');
+        [, $order] = $this->call('POST', '/orders', ['clientId' => 'cli-notready', 'items' => [['productId' => $productId, 'quantity' => 1]]], $c);
+        $mgr = $this->manager('b1');
+
+        [$status, $err] = $this->call('POST', '/staff/orders/' . $order['id'] . '/complete', ['payments' => [['method' => 'CASH', 'amount' => 10000]]], $mgr);
+        $this->assertSame(409, $status);
+        $this->assertSame('TRANSITION_INVALID', $err['error']);
+    }
+
+    public function testCompletingWithAMismatchedPaymentIs422(): void
+    {
+        $productId = $this->product('b1', 10000);
+        $c = $this->customer('b1', '0300-19');
+        [, $order] = $this->call('POST', '/orders', ['clientId' => 'cli-mismatch', 'items' => [['productId' => $productId, 'quantity' => 1]]], $c);
+        $mgr = $this->manager('b1');
+        $this->call('PATCH', '/staff/orders/' . $order['id'] . '/status', ['status' => 'ACCEPTED'], $mgr);
+        $this->call('PATCH', '/staff/orders/' . $order['id'] . '/status', ['status' => 'READY'], $mgr);
+
+        [$status, $err] = $this->call('POST', '/staff/orders/' . $order['id'] . '/complete', ['payments' => [['method' => 'CASH', 'amount' => 1]]], $mgr);
+        $this->assertSame(422, $status);
+        $this->assertSame('PAYMENT_MISMATCH', $err['error']);
+    }
+
+    /** A retried/duplicate completion must not generate a second bill. */
+    public function testCompletingTwiceIsRefusedAndOnlyOneSaleIsEverCreated(): void
+    {
+        $productId = $this->product('b1', 10000);
+        $c = $this->customer('b1', '0300-20');
+        [, $order] = $this->call('POST', '/orders', ['clientId' => 'cli-twice', 'items' => [['productId' => $productId, 'quantity' => 1]]], $c);
+        $mgr = $this->manager('b1');
+        $this->call('PATCH', '/staff/orders/' . $order['id'] . '/status', ['status' => 'ACCEPTED'], $mgr);
+        $this->call('PATCH', '/staff/orders/' . $order['id'] . '/status', ['status' => 'READY'], $mgr);
+
+        [$first] = $this->call('POST', '/staff/orders/' . $order['id'] . '/complete', ['payments' => [['method' => 'CASH', 'amount' => 10000]]], $mgr);
+        [$second, $err] = $this->call('POST', '/staff/orders/' . $order['id'] . '/complete', ['payments' => [['method' => 'CASH', 'amount' => 10000]]], $mgr);
+        $this->assertSame(200, $first);
+        $this->assertSame(409, $second);
+        $this->assertSame('TRANSITION_INVALID', $err['error']);
+
+        [, $sales] = $this->call('GET', '/sales', null, $mgr);
+        $this->assertCount(1, array_filter($sales, static fn (array $s) => ($s['clientId'] ?? null) === 'order-' . $order['id']));
+    }
+
+    /** A cashier (no orders.manage) must not be able to complete an order either. */
+    public function testACashierCannotCompleteAnOrder(): void
+    {
+        $productId = $this->product('b1');
+        $c = $this->customer('b1', '0300-22');
+        [, $order] = $this->call('POST', '/orders', ['clientId' => 'cli-cashier', 'items' => [['productId' => $productId, 'quantity' => 1]]], $c);
+
+        $auth = new AuthService(self::$db, fn () => $this->now());
+        $cashier = $auth->createUser('b1', ['name' => 'Cashier', 'identifier' => 'csh-b1@shop.pk', 'password' => 'Str0ngPass!', 'role' => 'CASHIER']);
+        [, $login] = $this->call('POST', '/auth/login', ['identifier' => 'csh-b1@shop.pk', 'password' => 'Str0ngPass!']);
+        $cashierAuth = ['authorization' => 'Bearer ' . $login['token']];
+
+        [$status] = $this->call('POST', '/staff/orders/' . $order['id'] . '/complete', ['payments' => [['method' => 'CASH', 'amount' => 10000]]], $cashierAuth);
+        $this->assertSame(403, $status);
     }
 
     public function testStaffCannotSeeAnotherBranchsOrder(): void

@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { calculateOrder, canTransition, dayBounds, remainingAllowance, type OrderStatus } from '@retail-pos/core';
 import type { ProductRecord } from '../products/types';
+import type { SalesService, Staff } from '../sales/service';
+import type { SaleInput, SaleRecord } from '../sales/types';
 import { UniqueViolationError, type Repos, type UnitOfWork } from '../store';
 import type { OrderInput, OrderRecord } from './types';
 
@@ -34,6 +36,8 @@ export class OrderService {
   constructor(
     private readonly uow: UnitOfWork,
     private readonly now: () => Date,
+    /** Used only by complete(), to turn a picked-up order into a real sale in the same transaction. */
+    private readonly sales?: SalesService,
   ) {}
 
   /** Prices come from the server's current product list, never the app. Idempotent by `clientId`. */
@@ -74,7 +78,8 @@ export class OrderService {
     return this.uow.run((r) => r.orders.listOrders(branchId, status));
   }
 
-  /** Staff (or the customer, for CANCELLED) moves an order through its lifecycle. */
+  /** Staff (or the customer, for CANCELLED) moves an order through its lifecycle. COMPLETED goes
+   * through complete() below instead -- it needs a payment, this doesn't. */
   async setStatus(branchId: string, id: string, to: OrderStatus): Promise<OrderRecord> {
     return this.uow.run(async (r) => {
       const order = await r.orders.findOrder(branchId, id);
@@ -83,6 +88,45 @@ export class OrderService {
       const updated: OrderRecord = { ...order, status: to, updatedAt: this.now().toISOString() };
       await r.orders.updateOrder(updated);
       return updated;
+    });
+  }
+
+  /**
+   * Staff hands the order over (pickup/delivery) and collects payment for it: this is the one
+   * moment an online order turns into a real, stock-deducting sale -- exactly what an in-store
+   * `POST /sales` does, just sourced from the order's own locked-in lines instead of a fresh cart.
+   * Both the sale and the order's status change happen in ONE transaction, so there's no way to end
+   * up with stock deducted but the order still "Ready", or the order "Complete" with nothing sold.
+   */
+  async complete(
+    branchId: string,
+    staff: Staff,
+    id: string,
+    payment: { payments: SaleInput['payments']; creditAmount?: number },
+  ): Promise<{ order: OrderRecord; sale: SaleRecord }> {
+    const sales = this.sales;
+    if (!sales) throw new OrderError('NOT_FOUND'); // wiring mistake, not a real user-facing case
+    return this.uow.run(async (r) => {
+      const order = await r.orders.findOrder(branchId, id);
+      if (!order) throw new OrderError('NOT_FOUND');
+      if (!canTransition(order.status, 'COMPLETED')) throw new OrderError('TRANSITION_INVALID', [`${order.status}->COMPLETED`]);
+
+      const saleInput: SaleInput = {
+        // Deterministic from the order itself, so a retried request can never ring up the same
+        // order twice -- the database's own (branch, clientId) uniqueness rule is the real guard.
+        clientId: `order-${order.id}`,
+        customerId: order.customerId,
+        items: order.lines.map((l) => ({ productId: l.productId, quantity: l.quantity })),
+        payments: payment.payments,
+        ...(payment.creditAmount !== undefined && { creditAmount: payment.creditAmount }),
+      };
+      // Current shelf price at hand-over time, same as any other sale -- not the price snapshotted
+      // when the order was placed, which may since have changed.
+      const { sale } = await sales.writeSale(r, staff, saleInput, this.now());
+
+      const updated: OrderRecord = { ...order, status: 'COMPLETED', updatedAt: this.now().toISOString() };
+      await r.orders.updateOrder(updated);
+      return { order: updated, sale };
     });
   }
 

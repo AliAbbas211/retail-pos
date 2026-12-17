@@ -1,11 +1,21 @@
 import { useCallback, useEffect, useState } from 'react';
 import { formatRs } from '@retail-pos/core';
-import type { OrderStatus, OrderView } from '@retail-pos/sync-client';
+import type { OrderStatus, OrderView, PaymentMethod } from '@retail-pos/sync-client';
 import { useApp } from '../lib/app';
 import { errorText } from '../lib/errors';
-import { useLang } from '../lib/i18n';
+import { fill, useLang } from '../lib/i18n';
 
 const POLL_MS = 20_000;
+
+/** Same payment methods as the cashier Sale screen, so completing an order feels like the same
+ * till, just with the cart already filled in from the order. */
+const METHODS: Array<{ id: PaymentMethod; label: string }> = [
+  { id: 'CASH', label: 'Cash' },
+  { id: 'CARD', label: 'Card' },
+  { id: 'EASYPAISA', label: 'Easypaisa' },
+  { id: 'JAZZCASH', label: 'JazzCash' },
+  { id: 'BANK_TRANSFER', label: 'Bank' },
+];
 
 /** Filter tabs shown to staff -- REJECTED and CANCELLED are grouped under "All" rather than their
  * own tabs, since staff mostly care about what still needs action (new/accepted/ready). */
@@ -57,6 +67,10 @@ export default function Orders() {
   const [error, setError] = useState('');
   const [openId, setOpenId] = useState<string | undefined>();
   const [busyId, setBusyId] = useState<string | undefined>();
+  const [completingId, setCompletingId] = useState<string | undefined>();
+  const [payMethod, setPayMethod] = useState<PaymentMethod>('CASH');
+  const [onCredit, setOnCredit] = useState(false);
+  const [completeNote, setCompleteNote] = useState('');
 
   const load = useCallback(
     async (filter: FilterTab) => {
@@ -79,11 +93,39 @@ export default function Orders() {
   }, [tab, load]);
 
   async function act(order: OrderView, to: OrderStatus) {
+    if (to === 'COMPLETED') {
+      // Needs a payment first -- open the panel instead of calling the server straight away.
+      setCompletingId(order.id);
+      setPayMethod('CASH');
+      setOnCredit(false);
+      setError('');
+      return;
+    }
     setBusyId(order.id);
     setError('');
     try {
       await core.orders.setStatus(order.id, to);
       setOpenId(undefined);
+      await load(tab);
+    } catch (e) {
+      setError(errorText(e, lang));
+    } finally {
+      setBusyId(undefined);
+    }
+  }
+
+  /** Hands the order over and collects payment for it -- the server turns it into a real,
+   * stock-deducting sale in the same step. `onCredit` puts the whole bill on the customer's
+   * udhaar ledger instead of collecting cash/card/etc. now. */
+  async function completeOrder(order: OrderView) {
+    setBusyId(order.id);
+    setError('');
+    setCompleteNote('');
+    try {
+      const result = await core.orders.complete(order.id, onCredit ? { payments: [], creditAmount: order.subtotal } : { payments: [{ method: payMethod, amount: order.subtotal }] });
+      setCompletingId(undefined);
+      setOpenId(undefined);
+      setCompleteNote(fill(t('orders.completedNote'), { receipt: result.sale.receiptNo }));
       await load(tab);
     } catch (e) {
       setError(errorText(e, lang));
@@ -120,6 +162,7 @@ export default function Orders() {
       </div>
 
       {error ? <div className="msg msg-danger">{error}</div> : null}
+      {completeNote ? <div className="msg msg-ok">{completeNote}</div> : null}
       {!error && !list ? <div className="empty">{t('orders.loading')}</div> : null}
 
       {list ? (
@@ -160,6 +203,32 @@ export default function Orders() {
                         </button>
                       ))}
                     </div>
+                    {completingId === o.id ? (
+                      <div className="card" style={{ marginTop: 12 }}>
+                        <h2>{t('orders.completeTitle')}</h2>
+                        <div className="row" style={{ fontWeight: 700 }}>
+                          <span>{t('common.subtotal')}</span>
+                          <span className="amt">{formatRs(o.subtotal)}</span>
+                        </div>
+                        <label style={{ display: 'flex', alignItems: 'center', gap: 6, margin: '10px 0' }}>
+                          <input type="checkbox" checked={onCredit} onChange={(e) => setOnCredit(e.target.checked)} />
+                          {t('orders.putOnCredit')}
+                        </label>
+                        {!onCredit ? (
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
+                            {METHODS.map((m) => (
+                              <span key={m.id} className={`chip ${payMethod === m.id ? 'active' : ''}`} onClick={() => setPayMethod(m.id)}>{m.label}</span>
+                            ))}
+                          </div>
+                        ) : null}
+                        <div style={{ display: 'flex', gap: 8 }}>
+                          <button className="btn btn-primary" disabled={busyId === o.id} onClick={() => void completeOrder(o)}>
+                            {busyId === o.id ? t('common.wait') : t('orders.confirmComplete')}
+                          </button>
+                          <button className="btn btn-secondary" disabled={busyId === o.id} onClick={() => setCompletingId(undefined)}>{t('common.cancel')}</button>
+                        </div>
+                      </div>
+                    ) : null}
                   </div>
                 ) : null}
               </div>

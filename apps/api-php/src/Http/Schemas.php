@@ -36,6 +36,22 @@ final class Schemas
         ];
     }
 
+    /** Staff marks a READY order picked up/delivered: the payment actually collected for it (same
+     * shape as an in-store bill), so the order turns into a real, stock-deducting sale. */
+    public static function orderComplete(): array
+    {
+        $num = ['type' => 'number'];
+        $payment = ['type' => 'object', 'required' => ['method', 'amount'], 'properties' => ['method' => ['type' => 'string', 'enum' => CustomerService::PAYMENT_METHODS], 'amount' => $num]];
+        return [
+            'type' => 'object',
+            'required' => ['payments'],
+            'properties' => [
+                'payments' => ['type' => 'array', 'items' => $payment],
+                'creditAmount' => $num,
+            ],
+        ];
+    }
+
     /** @return array<string, mixed> */
     public static function saleReturn(): array
     {

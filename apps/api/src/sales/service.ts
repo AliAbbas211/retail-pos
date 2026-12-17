@@ -95,7 +95,14 @@ export class SalesService {
     }
   }
 
-  private async writeSale(r: Repos, staff: Staff, input: SaleInput, soldAt: Date): Promise<{ sale: SaleRecord; created: boolean }> {
+  /**
+   * The actual write, given a transaction's repos -- public so a caller already inside its own
+   * `uow.run` (OrderService.complete, turning a picked-up order into a real sale) can call it
+   * directly instead of nesting a second, separate transaction. `createSale` above is the normal
+   * entry point for a plain `POST /sales`; this is for a caller that must do more in the same
+   * transaction.
+   */
+  async writeSale(r: Repos, staff: Staff, input: SaleInput, soldAt: Date): Promise<{ sale: SaleRecord; created: boolean }> {
     const { branchId } = staff;
     const { products, customers, sales } = r;
 

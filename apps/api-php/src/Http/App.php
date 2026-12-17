@@ -33,6 +33,10 @@ final class App
     private const REASONS = ['SALE', 'DAMAGE', 'ADJUSTMENT', 'RETURN_TO_SUPPLIER'];
     private const ROLES = ['OWNER', 'MANAGER', 'CASHIER'];
     private const ORDER_STATUSES = ['PENDING', 'ACCEPTED', 'REJECTED', 'READY', 'COMPLETED', 'CANCELLED'];
+    /** Same list minus COMPLETED: reaching COMPLETED through the generic status route would skip
+     * payment collection, so that route only accepts these; POST /staff/orders/:id/complete is the
+     * only way to COMPLETED. */
+    private const ORDER_STATUSES_VIA_STATUS_ROUTE = ['PENDING', 'ACCEPTED', 'REJECTED', 'READY', 'CANCELLED'];
 
     private const STATUS_BY_CODE = [
         'VALIDATION_FAILED' => 400,
@@ -105,7 +109,7 @@ final class App
         $this->cashbook = CashbookService::create($db, $this->now);
         $this->reports = ReportsService::create($db, $this->now);
         $this->sync = new SyncService($db, $this->now, $this->products, $this->customers, $this->sales, $this->returns, $this->cashbook, $this->settings, new SaleRepository($db), new JournalRepository($db));
-        $this->orders = OrderService::create($db, $this->now);
+        $this->orders = OrderService::create($db, $this->now, $this->sales);
         $this->customerAuth = new CustomerAuthService($db, $this->now);
         $this->router = new Router();
         $this->routes();
@@ -483,7 +487,8 @@ final class App
         $this->route('PATCH', '/staff/orders/:id/status', 'orders.manage', fn ($r, $p, $s, $b) => $this->orders->setStatus($s['branchId'], $p['id'], $b['status']), [
             'type' => 'object',
             'required' => ['status'],
-            'properties' => ['status' => ['type' => 'string', 'enum' => self::ORDER_STATUSES]],
+            'properties' => ['status' => ['type' => 'string', 'enum' => self::ORDER_STATUSES_VIA_STATUS_ROUTE]],
         ]);
+        $this->route('POST', '/staff/orders/:id/complete', 'orders.manage', fn ($r, $p, $s, $b) => $this->orders->complete($s['branchId'], $s, $p['id'], $b), Schemas::orderComplete());
     }
 }

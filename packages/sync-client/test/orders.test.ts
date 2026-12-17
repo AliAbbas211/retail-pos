@@ -80,6 +80,24 @@ describe('Orders.setStatus', () => {
   });
 });
 
+describe('Orders.complete', () => {
+  beforeEach(() => {
+    reply = (s) => ({ order: { ...order1, status: 'COMPLETED' }, sale: { id: 's1', receiptNo: '000042', netTotal: 32000, creditAmount: 0 } });
+  });
+
+  it('POSTs the payment and gets back the completed order plus the new sale', async () => {
+    const result = await orders.complete('o1', { payments: [{ method: 'CASH', amount: 32000 }] });
+    expect(sent).toEqual([{ method: 'POST', path: '/staff/orders/o1/complete', body: { payments: [{ method: 'CASH', amount: 32000 }] } }]);
+    expect(result.order.status).toBe('COMPLETED');
+    expect(result.sale).toEqual({ id: 's1', receiptNo: '000042', netTotal: 32000, creditAmount: 0 });
+  });
+
+  it('passes a part-credit (udhaar) completion through untouched', async () => {
+    await orders.complete('o1', { payments: [{ method: 'CASH', amount: 20000 }], creditAmount: 12000 });
+    expect(sent[0]?.body).toEqual({ payments: [{ method: 'CASH', amount: 20000 }], creditAmount: 12000 });
+  });
+});
+
 describe('Orders error translation', () => {
   it('turns a network failure into NEEDS_INTERNET', async () => {
     reply = () => {
@@ -102,6 +120,13 @@ describe('Orders error translation', () => {
     const err = await orders.setStatus('o1', 'READY').catch((e) => e);
     expect(err).toBeInstanceOf(OrdersError);
     expect(err).toMatchObject({ code: 'TRANSITION_INVALID' });
+  });
+
+  it('turns a short payment at completion into PAYMENT_MISMATCH, same as an in-store sale', async () => {
+    reply = () => {
+      throw new TransportError('BAD_REQUEST', 'PAYMENT_MISMATCH', 400);
+    };
+    await expect(orders.complete('o1', { payments: [{ method: 'CASH', amount: 1 }] })).rejects.toMatchObject({ code: 'PAYMENT_MISMATCH' });
   });
 
   it('turns a server failure into UNKNOWN', async () => {

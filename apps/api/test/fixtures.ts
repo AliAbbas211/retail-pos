@@ -37,7 +37,7 @@ export async function makeWorld(start = new Date('2026-11-01T10:00:00Z')) {
   const purchasing = new PurchasingService(store.uow, now);
   const cashbook = new CashbookService(store.uow, now);
   const reports = new ReportsService(store.uow, now);
-  const orders = new OrderService(store.uow, now);
+  const orders = new OrderService(store.uow, now, sales);
   const customerAuth = new CustomerAuthService(store.uow, now);
   const sync = new SyncService({ uow: store.uow, products, customers, sales, returns, cashbook, settings, now });
 

@@ -135,6 +135,10 @@ export const STRINGS: Dictionary = {
   'orders.noneInQueue': { ur: 'Is list mein koi order nahi.', en: 'No orders in this list.' },
   'orders.refresh': { ur: 'Refresh Karein', en: 'Refresh' },
   'orders.placedAt': { ur: 'Order ka waqt', en: 'Placed at' },
+  'orders.completeTitle': { ur: 'Payment Collect Karein', en: 'Collect Payment' },
+  'orders.putOnCredit': { ur: 'Udhaar (credit) mein daalein', en: 'Put on credit (udhaar)' },
+  'orders.confirmComplete': { ur: 'Mukammal Karein', en: 'Complete' },
+  'orders.completedNote': { ur: 'Bill ban gayi — Receipt #{receipt}', en: 'Bill generated — Receipt #{receipt}' },
   'orders.loading': { ur: 'Orders la rahe hain...', en: 'Loading orders...' },
 
   'activity.permission': { ur: 'Activity log sirf owner ya manager dekh sakta hai.', en: 'Only the owner or manager can see the activity log.' },

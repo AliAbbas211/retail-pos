@@ -11,6 +11,7 @@ use App\Db\UniqueViolation;
 use App\Domain\Customers\CustomerRepository;
 use App\Domain\DomainError;
 use App\Domain\Products\ProductRepository;
+use App\Domain\Sales\SalesService;
 use App\Support\Iso;
 use App\Support\Uuid;
 
@@ -21,20 +22,26 @@ use App\Support\Uuid;
  */
 final class OrderService
 {
-    /** @param \Closure(): \DateTimeImmutable $now */
+    /**
+     * @param \Closure(): \DateTimeImmutable $now
+     * @param SalesService|null $sales needed only for complete() -- turning a picked-up/delivered
+     *                                 order into a real sale. Optional so existing callers/tests
+     *                                 that never complete an order don't have to wire it.
+     */
     public function __construct(
         private readonly Database $db,
         private readonly \Closure $now,
         private readonly OrderRepository $repo,
         private readonly ProductRepository $products,
         private readonly CustomerRepository $customers,
+        private readonly ?SalesService $sales = null,
     ) {
     }
 
     /** @param \Closure(): \DateTimeImmutable $now */
-    public static function create(Database $db, \Closure $now): self
+    public static function create(Database $db, \Closure $now, ?SalesService $sales = null): self
     {
-        return new self($db, $now, new OrderRepository($db), new ProductRepository($db), new CustomerRepository($db));
+        return new self($db, $now, new OrderRepository($db), new ProductRepository($db), new CustomerRepository($db), $sales);
     }
 
     /**
@@ -101,6 +108,53 @@ final class OrderService
         $updated['updatedAt'] = Iso::fromDate(($this->now)());
         $this->repo->updateOrder($updated);
         return $updated;
+    }
+
+    /**
+     * Staff hands a READY order over and records the payment collected for it -- this is the only
+     * way an order reaches COMPLETED (the generic setStatus()/PATCH .../status route refuses
+     * COMPLETED so staff can't skip payment collection). Writes the sale and the order's new status
+     * in the SAME database transaction: either both happen or neither does. The sale is priced from
+     * the product's CURRENT price (same as an in-store bill), not the order's original snapshot, and
+     * is keyed by a deterministic clientId (`order-<id>`) so a retried request never double-books it.
+     *
+     * @param array{payments: list<array{method: string, amount: float}>, creditAmount?: float} $payment
+     * @return array{order: array<string, mixed>, sale: array<string, mixed>}
+     */
+    public function complete(string $branchId, array $staff, string $id, array $payment): array
+    {
+        $sales = $this->sales ?? throw new DomainError('NOT_FOUND'); // wiring mistake, not a real user-facing case
+
+        return $this->db->transaction(function () use ($branchId, $staff, $id, $payment, $sales) {
+            $order = $this->repo->findOrder($branchId, $id) ?? throw new DomainError('NOT_FOUND');
+            if (!Order::canTransition($order['status'], 'COMPLETED')) {
+                throw new DomainError('TRANSITION_INVALID', [$order['status'] . '->COMPLETED']);
+            }
+
+            $saleInput = [
+                'clientId' => 'order-' . $order['id'],
+                'customerId' => $order['customerId'],
+                'items' => array_map(
+                    static fn (array $l) => ['productId' => $l['productId'], 'quantity' => $l['quantity']],
+                    $order['lines'],
+                ),
+                'payments' => $payment['payments'],
+            ];
+            if (array_key_exists('creditAmount', $payment)) {
+                $saleInput['creditAmount'] = $payment['creditAmount'];
+            }
+
+            // $this->db->transaction() is reentrant (same connection, no nested BEGIN), so this
+            // nested call commits atomically together with the order-status update below.
+            $result = $sales->createSale($staff, $saleInput);
+
+            $updated = $order;
+            $updated['status'] = 'COMPLETED';
+            $updated['updatedAt'] = Iso::fromDate(($this->now)());
+            $this->repo->updateOrder($updated);
+
+            return ['order' => $updated, 'sale' => $result['sale']];
+        });
     }
 
     /** @param array<string, mixed> $input */

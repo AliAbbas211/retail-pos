@@ -121,8 +121,39 @@ describe('staff working the order queue', () => {
     const order = (await call('POST', '/orders', buyer, { clientId: `c${++n}`, items: [{ productId: tapalId, quantity: 1 }] })).json();
     const accepted = await call('PATCH', `/staff/orders/${order.id}/status`, manager, { status: 'ACCEPTED' });
     expect(accepted.json().status).toBe('ACCEPTED');
-    const skip = await call('PATCH', `/staff/orders/${order.id}/status`, manager, { status: 'COMPLETED' });
+    const skip = await call('PATCH', `/staff/orders/${order.id}/status`, manager, { status: 'PENDING' }); // backwards
     expect([skip.statusCode, skip.json().error]).toEqual([409, 'TRANSITION_INVALID']);
+  });
+
+  it('PATCH /staff/orders/:id/status refuses COMPLETED -- that one needs a payment, so it only works through POST .../complete', async () => {
+    const buyer = await signUp();
+    const order = (await call('POST', '/orders', buyer, { clientId: `c${++n}`, items: [{ productId: tapalId, quantity: 1 }] })).json();
+    await call('PATCH', `/staff/orders/${order.id}/status`, manager, { status: 'ACCEPTED' });
+    await call('PATCH', `/staff/orders/${order.id}/status`, manager, { status: 'READY' });
+    const res = await call('PATCH', `/staff/orders/${order.id}/status`, manager, { status: 'COMPLETED' });
+    expect(res.statusCode).toBe(400); // schema rejects it outright, not a transition error
+  });
+
+  it('POST /staff/orders/:id/complete: hands the order over, collecting payment, and generates a real sale', async () => {
+    const buyer = await signUp();
+    const order = (await call('POST', '/orders', buyer, { clientId: `c${++n}`, items: [{ productId: tapalId, quantity: 2 }] })).json();
+    await call('PATCH', `/staff/orders/${order.id}/status`, manager, { status: 'ACCEPTED' });
+    await call('PATCH', `/staff/orders/${order.id}/status`, manager, { status: 'READY' });
+
+    const res = await call('POST', `/staff/orders/${order.id}/complete`, manager, { payments: [{ method: 'CASH', amount: order.subtotal }] });
+    expect(res.statusCode).toBe(200);
+    const body = res.json();
+    expect(body.order.status).toBe('COMPLETED');
+    expect(body.sale.netTotal).toBe(order.subtotal);
+
+    const sales = await call('GET', '/sales', manager);
+    expect(sales.json().some((s: { id: string }) => s.id === body.sale.id)).toBe(true);
+  });
+
+  it('POST /staff/orders/:id/complete: a cashier is forbidden the same as every other order.manage action', async () => {
+    const buyer = await signUp();
+    const order = (await call('POST', '/orders', buyer, { clientId: `c${++n}`, items: [{ productId: tapalId, quantity: 1 }] })).json();
+    expect((await call('POST', `/staff/orders/${order.id}/complete`, await ctx.as('cashier'), { payments: [{ method: 'CASH', amount: order.subtotal }] })).statusCode).toBe(403);
   });
 
   it('a manager cannot see an order from another branch', async () => {

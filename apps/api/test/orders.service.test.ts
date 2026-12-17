@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { rs } from '@retail-pos/core';
 import { OrderService } from '../src/orders/service';
-import { BRANCH, makeWorld } from './fixtures';
+import { BRANCH, makeWorld, owner } from './fixtures';
 import { failingUow } from './helpers';
 
 let w: Awaited<ReturnType<typeof makeWorld>>;
@@ -135,6 +135,53 @@ describe('order status lifecycle', () => {
 
   it('NOT_FOUND for an unknown order', async () => {
     await expect(w.orders.setStatus(BRANCH, 'nope', 'ACCEPTED')).rejects.toMatchObject({ code: 'NOT_FOUND' });
+  });
+});
+
+describe('completing an order (hand-over + payment -> a real, stock-deducting sale)', () => {
+  async function readyOrder(items: Array<{ productId: string; quantity: number }>) {
+    const { order } = await place(items);
+    await w.orders.setStatus(BRANCH, order.id, 'ACCEPTED');
+    return w.orders.setStatus(BRANCH, order.id, 'READY');
+  }
+
+  it('deducts stock and generates a real bill, same as an in-store sale', async () => {
+    const before = (await w.products.getProduct(BRANCH, w.tapal.id)).onHand;
+    const ready = await readyOrder([{ productId: w.tapal.id, quantity: 2 }]);
+    const { order, sale } = await w.orders.complete(BRANCH, owner, ready.id, { payments: [{ method: 'CASH', amount: rs(300) }] });
+    expect(order.status).toBe('COMPLETED');
+    expect(sale.netTotal).toBe(rs(300));
+    expect(sale.customerId).toBe(w.kamran.id);
+    expect((await w.products.getProduct(BRANCH, w.tapal.id)).onHand).toBe(before - 2);
+    // and it really is on the books, same as any other sale:
+    expect((await w.sales.listSales(BRANCH)).some((s) => s.id === sale.id)).toBe(true);
+  });
+
+  it('accepts part cash, part credit (udhaar) toward the customer\'s ledger, same as a walk-in sale', async () => {
+    const ready = await readyOrder([{ productId: w.daal.id, quantity: 1 }]); // rs(320)
+    const { sale } = await w.orders.complete(BRANCH, owner, ready.id, { payments: [{ method: 'CASH', amount: rs(200) }], creditAmount: rs(120) });
+    expect(sale.creditAmount).toBe(rs(120));
+  });
+
+  it('refuses to complete anything but a READY order', async () => {
+    const { order } = await place([{ productId: w.tapal.id, quantity: 1 }]); // still PENDING
+    await expect(w.orders.complete(BRANCH, owner, order.id, { payments: [{ method: 'CASH', amount: rs(150) }] })).rejects.toMatchObject({ code: 'TRANSITION_INVALID' });
+  });
+
+  it('refuses a payment that does not add up to the bill -- exactly like an in-store sale', async () => {
+    const ready = await readyOrder([{ productId: w.tapal.id, quantity: 1 }]); // rs(150)
+    await expect(w.orders.complete(BRANCH, owner, ready.id, { payments: [{ method: 'CASH', amount: rs(100) }] })).rejects.toMatchObject({ code: 'PAYMENT_MISMATCH' });
+  });
+
+  it('a second attempt to complete the same (already-completed) order is refused, never a second sale', async () => {
+    const ready = await readyOrder([{ productId: w.tapal.id, quantity: 1 }]);
+    await w.orders.complete(BRANCH, owner, ready.id, { payments: [{ method: 'CASH', amount: rs(150) }] });
+    await expect(w.orders.complete(BRANCH, owner, ready.id, { payments: [{ method: 'CASH', amount: rs(150) }] })).rejects.toMatchObject({ code: 'TRANSITION_INVALID' });
+    expect((await w.sales.listSales(BRANCH)).filter((s) => s.clientId === `order-${ready.id}`)).toHaveLength(1);
+  });
+
+  it('NOT_FOUND for an unknown order', async () => {
+    await expect(w.orders.complete(BRANCH, owner, 'nope', { payments: [{ method: 'CASH', amount: rs(1) }] })).rejects.toMatchObject({ code: 'NOT_FOUND' });
   });
 });
 

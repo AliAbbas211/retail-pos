@@ -1,6 +1,6 @@
 import type { OrderStatus } from '@retail-pos/core';
 import type { Requester } from './catalog';
-import { TransportError } from './types';
+import { TransportError, type PaymentMethod } from './types';
 
 export type { OrderStatus };
 
@@ -30,7 +30,24 @@ export interface OrderView {
   updatedAt: string;
 }
 
-export type OrdersErrorCode = 'VALIDATION_FAILED' | 'NOT_FOUND' | 'TRANSITION_INVALID' | 'NEEDS_INTERNET' | 'NOT_ALLOWED' | 'UNKNOWN';
+/** What `complete()` hands back: the now-COMPLETED order, and the real bill it just generated
+ * (enough for the cashier to see the receipt number and total -- the full sale is on /sales). */
+export interface OrderCompleteResult {
+  order: OrderView;
+  sale: { id: string; receiptNo: string; netTotal: number; creditAmount: number };
+}
+
+export type OrdersErrorCode =
+  | 'VALIDATION_FAILED'
+  | 'NOT_FOUND'
+  | 'TRANSITION_INVALID'
+  | 'PAYMENT_MISMATCH'
+  | 'CREDIT_LIMIT_EXCEEDED'
+  | 'PRODUCT_NOT_FOUND'
+  | 'CUSTOMER_NOT_FOUND'
+  | 'NEEDS_INTERNET'
+  | 'NOT_ALLOWED'
+  | 'UNKNOWN';
 
 export class OrdersError extends Error {
   constructor(readonly code: OrdersErrorCode) {
@@ -39,7 +56,15 @@ export class OrdersError extends Error {
   }
 }
 
-const SERVER_REASONS: ReadonlySet<string> = new Set(['VALIDATION_FAILED', 'NOT_FOUND', 'TRANSITION_INVALID']);
+const SERVER_REASONS: ReadonlySet<string> = new Set([
+  'VALIDATION_FAILED',
+  'NOT_FOUND',
+  'TRANSITION_INVALID',
+  'PAYMENT_MISMATCH',
+  'CREDIT_LIMIT_EXCEEDED',
+  'PRODUCT_NOT_FOUND',
+  'CUSTOMER_NOT_FOUND',
+]);
 
 /**
  * The staff side of online customer orders: the queue a cashier/manager works through (accept,
@@ -65,7 +90,13 @@ export class Orders {
     return this.call('PATCH', `/staff/orders/${id}/status`, { status });
   }
 
-  private async call<T>(method: 'GET' | 'PATCH', path: string, body?: unknown): Promise<T> {
+  /** Hands a READY order over and collects payment for it in the same step -- the server turns it
+   * into a real sale (deducts stock, writes the bill) atomically with the status change. */
+  async complete(id: string, payment: { payments: Array<{ method: PaymentMethod; amount: number }>; creditAmount?: number }): Promise<OrderCompleteResult> {
+    return this.call('POST', `/staff/orders/${id}/complete`, payment);
+  }
+
+  private async call<T>(method: 'GET' | 'PATCH' | 'POST', path: string, body?: unknown): Promise<T> {
     try {
       return (await this.api.request(method, path, body)) as T;
     } catch (e) {

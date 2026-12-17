@@ -16,7 +16,7 @@ import { ReturnError, ReturnsService } from './sales/returns';
 import { SaleError, SalesService, viewSale } from './sales/service';
 import type { ReturnInput, SaleInput } from './sales/types';
 import { SettingsError, SettingsService } from './settings/service';
-import { cashEntryBody, customerLoginBody, customerPaymentBody, customerRegisterBody, orderBody, returnBody, saleBody } from './schemas';
+import { cashEntryBody, customerLoginBody, customerPaymentBody, customerRegisterBody, orderBody, orderCompleteBody, returnBody, saleBody } from './schemas';
 import type { UnitOfWork } from './store';
 import { SyncError, SyncService } from './sync/service';
 import { productForCustomer, productForRole } from './products/privacy';
@@ -49,6 +49,9 @@ declare module 'fastify' {
 const UNITS = ['PIECE', 'KG', 'GRAM', 'LITRE', 'METRE', 'DOZEN', 'PACK', 'CARTON'];
 const STATUSES = ['OK', 'LOW', 'OUT'];
 const ORDER_STATUSES = ['PENDING', 'ACCEPTED', 'REJECTED', 'READY', 'COMPLETED', 'CANCELLED'];
+/** Every status the generic PATCH /status route may set EXCEPT COMPLETED -- that one needs a
+ * payment, so it only goes through POST /staff/orders/:id/complete below. */
+const ORDER_STATUSES_VIA_STATUS_ROUTE = ORDER_STATUSES.filter((s) => s !== 'COMPLETED');
 const REASONS: StockReason[] = ['SALE', 'DAMAGE', 'ADJUSTMENT', 'RETURN_TO_SUPPLIER'];
 const ROLE_VALUES = ['OWNER', 'MANAGER', 'CASHIER'];
 const TOKEN_HOURS = 12;
@@ -177,7 +180,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   const purchasing = new PurchasingService(deps.uow, now);
   const cashbook = new CashbookService(deps.uow, now);
   const reports = new ReportsService(deps.uow, now);
-  const orders = new OrderService(deps.uow, now);
+  const orders = new OrderService(deps.uow, now, sales);
   const customerAuth = new CustomerAuthService(deps.uow, now);
   const sync = new SyncService({ uow: deps.uow, products, customers, sales, returns, cashbook, settings, now });
 
@@ -669,9 +672,20 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     '/staff/orders/:id/status',
     {
       preHandler: guard('orders.manage'),
-      schema: { body: { type: 'object', required: ['status'], properties: { status: { type: 'string', enum: ORDER_STATUSES } } } },
+      schema: { body: { type: 'object', required: ['status'], properties: { status: { type: 'string', enum: ORDER_STATUSES_VIA_STATUS_ROUTE } } } },
     },
     async (req) => orders.setStatus(req.staff.branchId, (req.params as { id: string }).id, (req.body as { status: OrderStatus }).status),
+  );
+
+  /** Marks a READY order handed over/paid-for: deducts stock and generates a real receipt, in one
+   * transaction with the status change -- see OrderService.complete(). */
+  app.post(
+    '/staff/orders/:id/complete',
+    { preHandler: guard('orders.manage'), schema: { body: orderCompleteBody } },
+    async (req) => {
+      const body = req.body as { payments: SaleInput['payments']; creditAmount?: number };
+      return orders.complete(req.staff.branchId, req.staff, (req.params as { id: string }).id, body);
+    },
   );
 
   return app;

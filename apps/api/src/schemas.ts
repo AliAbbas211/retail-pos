@@ -96,3 +96,14 @@ export const orderBody = {
     note: { type: 'string' },
   },
 };
+
+/** Staff marks a READY order picked up/delivered: the payment that was actually collected for it
+ * (same payment shape as an in-store bill), so the order turns into a real stock-deducting sale. */
+export const orderCompleteBody = {
+  type: 'object',
+  required: ['payments'],
+  properties: {
+    payments: { type: 'array', items: paymentSchema },
+    creditAmount: { type: 'number' },
+  },
+};
