@@ -96,5 +96,11 @@ describe('setPrice (a lower price typed in at the counter)', () => {
     const priced = cartReducer(disc, { type: 'setPrice', productId: 'tea', unitPrice: 14000 });
     expect(priced.lines[0]).not.toHaveProperty('discount');
   });
+
+  it('load replaces the whole cart in one go (bringing a held bill back onto the screen)', () => {
+    const held: CartState = { lines: [{ productId: 'tea', quantity: 2 }], customerId: 'c1', billDiscount: { type: 'fixed', value: 5000 } };
+    expect(cartReducer(withTea, { type: 'load', cart: held })).toEqual(held);
+    expect(cartReducer(held, { type: 'load', cart: emptyCart })).toEqual(emptyCart);
+  });
 });
 

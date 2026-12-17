@@ -17,7 +17,9 @@ export type CartAction =
   | { type: 'setLineDiscount'; productId: string; discount: Discount | undefined }
   | { type: 'setBillDiscount'; discount: Discount | undefined }
   | { type: 'setCustomer'; customerId: string | undefined }
-  | { type: 'clear' };
+  | { type: 'clear' }
+  /** Replace the whole cart in one go -- used to bring a held bill back onto the screen. */
+  | { type: 'load'; cart: CartState };
 
 const milli = (q: number) => Math.round(q * 1000);
 const valid = (q: number) => Number.isFinite(q) && q > 0;
@@ -71,6 +73,8 @@ export function cartReducer(state: CartState, action: CartAction): CartState {
     }
     case 'clear':
       return emptyCart;
+    case 'load':
+      return action.cart;
   }
 }
 

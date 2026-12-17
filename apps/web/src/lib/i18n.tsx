@@ -367,6 +367,14 @@ export const STRINGS: Dictionary = {
   'sale.cartColPrice': { ur: 'Price', en: 'Price' },
   'sale.cartColQty': { ur: 'Quantity', en: 'Quantity' },
   'sale.cartColTotal': { ur: 'Total', en: 'Total' },
+  'sale.holdButton': { ur: 'Bill Hold Karein', en: 'Hold Bill' },
+  'sale.heldBillsButton': { ur: 'Held Bills', en: 'Held Bills' },
+  'sale.heldBillsTitle': { ur: 'Hold Ki Hui Bills', en: 'Held Bills' },
+  'sale.heldBillsEmpty': { ur: 'Koi bill hold nahi hai.', en: 'No bills are on hold.' },
+  'sale.resumeButton': { ur: 'Wapis Laayen', en: 'Resume' },
+  'sale.discardButton': { ur: 'Hata Dein', en: 'Discard' },
+  'sale.heldBillItems': { ur: 'items', en: 'items' },
+  'sale.resumeOverwriteBlocked': { ur: 'Pehle current bill complete ya hold karein, phir ye bill wapis laayen.', en: 'Complete or hold the current bill first, then resume this one.' },
 
   // Same order/keys as the customer app's category chips (apps/pos/src/lib/customer/strings.ts).
   'category.all': { ur: 'Sab', en: 'All' },

@@ -4,6 +4,7 @@ import { buildReceipt, parseRupees, planPayment, renderReceipt, toAscii, toEscPo
 import { whatsappNumber, type PaymentMethod, type ProductSnapshot } from '@retail-pos/sync-client';
 import { useApp } from '../lib/app';
 import { errorText } from '../lib/errors';
+import { holdBill, listHeldBills, removeHeldBill, type HeldBill } from '../lib/held-bills';
 import { Icon } from '../lib/icons';
 import { useLang } from '../lib/i18n';
 import { printUsbEscPos, usbPrintingSupported } from '../lib/webusb-print';
@@ -100,6 +101,8 @@ export default function Sale() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [printNote, setPrintNote] = useState('');
+  const [heldBills, setHeldBills] = useState<HeldBill[]>(() => listHeldBills());
+  const [showHeld, setShowHeld] = useState(false);
 
   const results = useMemo(() => (search.trim() ? core.cache.search(search) : []), [core, search, version]);
 
@@ -210,6 +213,38 @@ export default function Sale() {
     setPrintNote('');
   }
 
+  /** Sets the current bill aside (customer stepped out, forgot wallet, etc.) so the next customer
+   * can be served right away, and clears the screen for them. */
+  function holdCurrentBill() {
+    if (cart.lines.length === 0) return;
+    holdBill({ cart, discKind, discText, ...(customer && { customerLabel: `${customer.name} · ${customer.phone}` }) });
+    dispatch({ type: 'clear' });
+    setDiscKind('fixed');
+    setDiscText('');
+    setReceived('');
+    setHeldBills(listHeldBills());
+  }
+
+  function resumeHeldBill(bill: HeldBill) {
+    // Don't silently overwrite whatever the cashier already has on screen -- hold it (or finish/clear
+    // it) first, same as this held bill was set aside, before switching to the one being resumed.
+    if (cart.lines.length > 0) {
+      setError(t('sale.resumeOverwriteBlocked'));
+      return;
+    }
+    dispatch({ type: 'load', cart: bill.cart });
+    setDiscKind(bill.discKind);
+    setDiscText(bill.discText);
+    removeHeldBill(bill.id);
+    setHeldBills(listHeldBills());
+    setShowHeld(false);
+  }
+
+  function discardHeldBill(id: string) {
+    removeHeldBill(id);
+    setHeldBills(listHeldBills());
+  }
+
   /**
    * Prints straight to the counter's USB receipt printer -- no Android app, no OS print dialog.
    * Chrome/Edge's WebUSB API sends the raw ESC/POS bytes directly to the printer once it's paired
@@ -261,7 +296,40 @@ export default function Sale() {
 
   return (
     <div>
-      <h1 className="page-title">{t('nav.sale')}</h1>
+      <div className="row" style={{ alignItems: 'center' }}>
+        <h1 className="page-title" style={{ marginBottom: 0 }}>{t('nav.sale')}</h1>
+        <button className="btn btn-secondary" onClick={() => setShowHeld(true)}>
+          {t('sale.heldBillsButton')}{heldBills.length > 0 ? ` (${heldBills.length})` : ''}
+        </button>
+      </div>
+
+      {showHeld ? (
+        <div className="card" style={{ marginBottom: 16 }}>
+          <div className="row">
+            <h2>{t('sale.heldBillsTitle')}</h2>
+            <button className="btn btn-secondary" onClick={() => setShowHeld(false)}>{t('common.close')}</button>
+          </div>
+          {heldBills.length === 0 ? (
+            <div className="empty">{t('sale.heldBillsEmpty')}</div>
+          ) : (
+            heldBills.map((b) => {
+              const count = b.cart.lines.reduce((a, l) => a + l.quantity, 0);
+              return (
+                <div key={b.id} className="row">
+                  <span>
+                    {new Date(b.heldAt).toLocaleTimeString()} · {count} {t('sale.heldBillItems')}
+                    {b.customerLabel ? ` · ${b.customerLabel}` : ''}
+                  </span>
+                  <span style={{ display: 'flex', gap: 8 }}>
+                    <button className="btn btn-primary" onClick={() => resumeHeldBill(b)}>{t('sale.resumeButton')}</button>
+                    <button className="btn btn-danger" onClick={() => discardHeldBill(b.id)}>{t('sale.discardButton')}</button>
+                  </span>
+                </div>
+              );
+            })
+          )}
+        </div>
+      ) : null}
 
       <div className="search-row">
         <input placeholder={t('sale.searchPlaceholder')} value={search} onChange={(e) => setSearch(e.target.value)} onKeyDown={onSearchKeyDown} autoFocus />
@@ -338,6 +406,9 @@ export default function Sale() {
                 <span>{t('common.subtotal')}</span>
                 <span className="amt">{formatRs(net)}</span>
               </div>
+              <button className="btn btn-secondary" disabled={busy} onClick={holdCurrentBill} style={{ marginBottom: 8, width: '100%', justifyContent: 'center' }}>
+                {t('sale.holdButton')}
+              </button>
               <button className="btn btn-primary cart-checkout" disabled={!quote || cart.lines.length === 0 || !!problem || busy} onClick={complete}>
                 {busy ? t('common.wait') : t('sale.completeButton')}
               </button>
