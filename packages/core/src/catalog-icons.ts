@@ -94,50 +94,9 @@ export function swatchFor(id: string, palette: readonly Swatch[] = vividPalette)
   return palette[h % palette.length]!;
 }
 
-/**
- * A real-world photo search term for each category -- deliberately generic nouns (not a brand name)
- * so a stock-photo search for them returns an actual milk carton for dairy, an actual soap bar for
- * personal care, and so on, instead of something unrelated.
- */
-const SEARCH_TERM_BY_ICON: Record<IconKey, string> = {
-  egg: 'eggs',
-  drink: 'soft-drink-bottle',
-  dairy: 'milk-carton',
-  snack: 'potato-chips',
-  bakery: 'bread-loaf',
-  produce: 'fresh-vegetables',
-  spice: 'spices',
-  personalCare: 'soap-bar',
-  household: 'laundry-detergent',
-  grocery: 'rice-grocery',
-  generic: 'grocery-shelf',
-};
-
-/**
- * A stable, hotlinkable photo URL for a product, picked from its NAME (via `categoryIconKey`), not
- * at random -- a "Nestle Milk Pack" always gets a milk photo, a "Lifebuoy Soap" always gets a soap
- * photo, and the same product always gets the same photo (no reshuffle on reload). Backed by
- * loremflickr.com (free, no key, real Flickr photos by keyword); `lock` pins one specific photo id
- * per name instead of a random one of the keyword's matches.
- */
-export function nameMatchedPhotoUrl(name: string, w: number, h: number): string {
-  const icon = categoryIconKey(name);
-  const term = SEARCH_TERM_BY_ICON[icon];
-  let h2 = 0;
-  for (let i = 0; i < name.length; i++) h2 = (h2 * 31 + name.charCodeAt(i)) >>> 0;
-  const lock = (h2 % 200) + 1;
-  return `https://loremflickr.com/${w}/${h}/${encodeURIComponent(term)}?lock=${lock}`;
-}
-
-/**
- * Same idea as `nameMatchedPhotoUrl`, but for a whole CATEGORY tile ("Dairy", "Snacks", ...) rather
- * than one product -- so the category "home" grid shows an actual milk photo on the Dairy tile and
- * an actual soap photo on the Personal Care tile, not an unrelated stock photo (a tiger, the Eiffel
- * Tower) that happened to share a random seed. `variant` picks a different (still on-topic) photo
- * for the same category so e.g. the "All" tile and a real category don't look identical.
- */
-export function categoryPhotoUrl(icon: IconKey, w: number, h: number, variant = 0): string {
-  const term = SEARCH_TERM_BY_ICON[icon];
-  const lock = (Math.abs(variant) % 50) + 1;
-  return `https://loremflickr.com/${w}/${h}/${encodeURIComponent(term)}?lock=${lock}`;
-}
+// Note: an earlier version of this file generated placeholder photo URLs from a free third-party
+// hotlink service (loremflickr.com), keyed off a product/category's name. That service turned out to
+// block automated/bot-like requests (HTTP 401) in practice, which is not acceptable for a screen a
+// cashier depends on all day -- so the UI (Sale.tsx, Items.tsx) no longer fetches a placeholder photo
+// at all. It shows a clean icon-on-colour-swatch tile (via `categoryIconKey` + `swatchFor` above)
+// until the shop uploads a real photo (Settings > Items), which always takes priority once present.

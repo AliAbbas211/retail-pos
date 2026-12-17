@@ -575,51 +575,38 @@ label {
   border: 1px solid var(--line);
   cursor: pointer;
   padding: 0;
-  background: var(--card);
-  box-shadow: var(--shadow-md);
+  display: flex;
+  flex-direction: column;
+  box-shadow: var(--shadow-sm);
   transition: transform 0.14s ease, box-shadow 0.14s ease;
 }
 
 .category-tile:hover {
   transform: translateY(-3px);
-  box-shadow: 0 10px 26px rgba(20, 20, 20, 0.16);
+  box-shadow: 0 10px 26px rgba(20, 20, 20, 0.14);
 }
 
 .category-tile:active {
   transform: translateY(-1px);
 }
 
-.category-tile-img {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
 .category-tile-fallback {
-  position: absolute;
-  inset: 0;
+  flex: 1;
   display: flex;
   align-items: center;
   justify-content: center;
 }
 
-.category-tile-overlay {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
+.category-tile-overlay-flat {
   display: flex;
   justify-content: space-between;
-  align-items: flex-end;
+  align-items: center;
   gap: 6px;
-  padding: 22px 12px 10px;
-  background: linear-gradient(to top, rgba(0, 0, 0, 0.82) 0%, rgba(0, 0, 0, 0.45) 55%, transparent 100%);
+  padding: 10px 12px;
+  background: rgba(255, 255, 255, 0.5);
 }
 
 .category-tile-name {
-  color: #fff;
   font-weight: 800;
   font-size: 13.5px;
   text-align: left;
@@ -627,10 +614,8 @@ label {
 }
 
 .category-tile-count {
-  color: rgba(255, 255, 255, 0.88);
   font-size: 11.5px;
   font-weight: 700;
-  background: rgba(255, 255, 255, 0.2);
   border-radius: 999px;
   padding: 1px 7px;
   flex-shrink: 0;

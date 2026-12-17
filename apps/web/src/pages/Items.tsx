@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { categoryIconKey, formatRs, nameMatchedPhotoUrl, stockStatus, swatchFor, toCsv, type IconKey, type Paisa } from '@retail-pos/core';
+import { categoryIconKey, formatRs, stockStatus, swatchFor, toCsv, type IconKey, type Paisa } from '@retail-pos/core';
 import type { ProductSnapshot } from '@retail-pos/sync-client';
 import { useApp } from '../lib/app';
 import { downloadCsv } from '../lib/download';
@@ -21,13 +21,14 @@ function toPaisa(rs: string): number | undefined {
   return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) : undefined;
 }
 
-/** A catalog item's card photo: a real uploaded photo if the shop has one, else a stable photo
- * picked from the item's own name (milk products get a milk photo, soap gets a soap photo, etc.) --
- * never a random, unrelated picture. */
+/** A catalog item's card photo: a real uploaded photo (Settings > Items) if the shop has one, else
+ * a clean icon-on-colour-swatch card for that item's category. No third-party placeholder photo is
+ * fetched here -- a free hotlink service can block or go down without warning, which isn't
+ * acceptable for a screen the shop depends on all day. */
 function ItemPhoto({ product, imageUrl }: { product: ProductSnapshot; imageUrl: string | undefined }) {
   const [failed, setFailed] = useState(false);
   const swatch = swatchFor(product.id);
-  const src = failed ? undefined : (imageUrl ?? nameMatchedPhotoUrl(product.name, 200, 200));
+  const src = failed ? undefined : imageUrl;
   return src ? (
     <img src={src} alt="" className="item-card-img" onError={() => setFailed(true)} loading="lazy" />
   ) : (

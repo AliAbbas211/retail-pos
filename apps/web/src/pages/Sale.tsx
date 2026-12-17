@@ -1,5 +1,5 @@
 import { useMemo, useState, type KeyboardEvent } from 'react';
-import { categoryIconKey, categoryPhotoUrl, discountExceedsCashierLimit, formatRs, nameMatchedPhotoUrl, vividPalette, type Discount, type IconKey } from '@retail-pos/core';
+import { categoryIconKey, discountExceedsCashierLimit, formatRs, vividPalette, type Discount, type IconKey } from '@retail-pos/core';
 import { buildReceipt, parseRupees, planPayment, renderReceipt, toAscii, toEscPos, toQuoteInput } from '@retail-pos/pos-kit';
 import { whatsappNumber, type PaymentMethod, type ProductSnapshot } from '@retail-pos/sync-client';
 import { useApp } from '../lib/app';
@@ -22,36 +22,36 @@ function hashCode(s: string): number {
   return h;
 }
 
-/** The home screen: a big photo tile per category, exactly like Snap Retail's cashier landing screen --
- * tap a category to drill into its products, instead of starting on a flat list of everything. */
+/** The home screen: a big tile per category, exactly like Snap Retail's cashier landing screen --
+ * tap a category to drill into its products, instead of starting on a flat list of everything. No
+ * third-party photo is fetched here (an earlier version tried loremflickr/picsum placeholders --
+ * both are unreliable free hotlink services that can block or go down without warning, which is not
+ * acceptable for a screen a cashier depends on all day); the icon-on-colour-swatch look below is the
+ * deliberate design, not a fallback, until the shop uploads a real photo for an item. */
 function CategoryTile({ catKey, label, count, onOpen }: { catKey: IconKey | 'all'; label: string; count: number; onOpen: () => void }) {
   const swatch = vividPalette[Math.abs(hashCode(catKey)) % vividPalette.length];
-  const [failed, setFailed] = useState(false);
   return (
-    <button type="button" className="category-tile" onClick={onOpen}>
-      {!failed ? (
-        <img src={categoryPhotoUrl(catKey === 'all' ? 'generic' : catKey, 320, 240)} alt="" className="category-tile-img" onError={() => setFailed(true)} loading="lazy" />
-      ) : (
-        <span className="category-tile-fallback" style={{ background: swatch.bg, color: swatch.fg }}>
-          <Icon name={catKey === 'all' ? 'generic' : catKey} size={34} />
-        </span>
-      )}
-      <span className="category-tile-overlay">
-        <span className="category-tile-name">{label}</span>
-        <span className="category-tile-count">{count}</span>
+    <button type="button" className="category-tile" style={{ background: `linear-gradient(165deg, ${swatch.bg}, ${swatch.bg}cc)` }} onClick={onOpen}>
+      <span className="category-tile-fallback" style={{ color: swatch.fg }}>
+        <Icon name={catKey === 'all' ? 'generic' : catKey} size={40} />
+      </span>
+      <span className="category-tile-overlay-flat">
+        <span className="category-tile-name" style={{ color: swatch.fg }}>{label}</span>
+        <span className="category-tile-count" style={{ background: 'rgba(0,0,0,0.12)', color: swatch.fg }}>{count}</span>
       </span>
     </button>
   );
 }
 
-/** A product photo when there's a real one, else the same dummy-photo-with-icon-fallback treatment
- * as the category tiles above. */
+/** A real product photo (uploaded in Settings > Items) when there is one, else the same
+ * icon-on-colour-swatch design as the category tiles -- see the note above on why this isn't a
+ * fetched placeholder photo. */
 function ProductTile({ product, onAdd, imageUrl }: { product: ProductSnapshot; onAdd: () => void; imageUrl: string | undefined }) {
   const key = categoryIconKey(product.name);
   const swatch = vividPalette[Math.abs(hashCode(product.id)) % vividPalette.length];
   const [failed, setFailed] = useState(false);
   const [justAdded, setJustAdded] = useState(false);
-  const src = failed ? undefined : (imageUrl ?? nameMatchedPhotoUrl(product.name, 200, 200));
+  const src = failed ? undefined : imageUrl;
   return (
     <button
       type="button"
