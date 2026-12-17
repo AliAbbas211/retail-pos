@@ -4,6 +4,7 @@ import {
   Catalog,
   Customers,
   DirectSale,
+  Orders,
   Purchasing,
   Reports,
   Returns,
@@ -43,6 +44,7 @@ export interface Core {
   catalog: Catalog;
   transport: HttpTransport;
   reports: Reports;
+  orders: Orders;
   purchasing: Purchasing;
   cashbook: Cashbook;
   customers: Customers;
@@ -75,6 +77,7 @@ export async function buildCore(): Promise<Core> {
     catalog: new Catalog(transport, cache),
     transport,
     reports: new Reports(transport),
+    orders: new Orders(transport),
     purchasing: new Purchasing(transport),
     cashbook: new Cashbook(transport),
     customers: new Customers(transport),
