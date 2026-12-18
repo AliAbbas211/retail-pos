@@ -25,10 +25,19 @@ isliye mobile app aur web admin ko pata bhi nahi chalta ke peeche kaunsa server 
 
 ## 2. Files upload karein (File Manager ya FTP)
 
-Folder ka naqsha (apne account ke path se milayein, Hostinger par aam tor par `/home/u123456789/domains/aapkadomain.pk/`):
+**Pehle apna asli path confirm karein — ye account se account alag hota hai:**
+
+- Agar ye website Hostinger ki **add-on/parked domain** hai (ek hi account mein kayi domains), to path aam tor par hota hai:
+  `/home/u123456789/domains/aapkadomain.pk/public_html`
+- Agar ye account ka **asli/primary domain** hai (ya Hostinger ka default `xxxx.hostingersite.com` subdomain, jaise is project ke live backend `plum-gerbil-413001.hostingersite.com` ka hai), to zyada tar `domains/<domain>/` wala extra folder **hota hi nahi** — path seedha hota hai:
+  `/home/u123456789/public_html`
+
+Pakka pata karne ka sab se aasan tareeqa: hPanel → **File Manager** kholein — jo bhi folder khulte hi `public_html` dikhaye, wahi aap ka root hai (us se pehle wala pura raasta note kar lein). SSH ho to `pwd` chala kar bhi dekh sakte hain. Neeche har jagah `domains/aapkadomain.pk/` likha hai — agar aap ke account mein ye extra folder nahi hai to use chhod kar seedha `public_html`/`pos-api` use karein (baqi sab waisa hi rahega).
+
+Folder ka naqsha (apna asli path upar wale tareeqe se confirm kar ke milayein):
 
 ```
-domains/aapkadomain.pk/
+domains/aapkadomain.pk/        ← add-on domain par; primary/hostingersite.com account par ye layer nahi hoti
 ├── pos-api/            ← PUBLIC NAHI: program, migrations, config.php, backup
 │   ├── src/  migrations/  bin/  config.php
 └── public_html/
@@ -46,6 +55,8 @@ domains/aapkadomain.pk/
    warna hosting ke environment mein `POS_APP_ROOT=/poora/raasta/pos-api` rakhein.
 
 ## 3. Tables banayein aur owner ka login
+
+(Neeche aur Section 5/6 mein har jagah `domains/aapkadomain.pk/` likha hai — Section 2 mein upar bataye tareeqe se agar aap ke account mein ye extra folder nahi hai to isay chhod kar seedha apna asli path use karein.)
 
 **SSH ho to (Business plan mein hota hai: hPanel → Advanced → SSH Access):**
 
