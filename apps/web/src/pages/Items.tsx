@@ -6,7 +6,21 @@ import { BarcodeTag, expandLabels, type LabelSpec } from '../lib/barcode-labels'
 import { downloadXlsx } from '../lib/download';
 import { errorText } from '../lib/errors';
 import { Icon } from '../lib/icons';
-import { useLang } from '../lib/i18n';
+import { fill, useLang } from '../lib/i18n';
+import { parseImportRows } from '../lib/import-items';
+
+/** Reads a selected photo as base64 (no `data:` prefix), the shape core.catalog.setImage wants. */
+function fileToPicture(file: File): Promise<{ mime: string; base64: string }> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(reader.error);
+    reader.onload = () => {
+      const result = String(reader.result);
+      resolve({ mime: file.type || 'image/jpeg', base64: result.slice(result.indexOf(',') + 1) });
+    };
+    reader.readAsDataURL(file);
+  });
+}
 
 const rupees = (paisa: number | undefined) => (paisa === undefined ? '' : (paisa / 100).toFixed(2));
 
@@ -68,6 +82,11 @@ export default function Items() {
   const [labelQty, setLabelQty] = useState<Record<string, string>>({});
   const [printSheet, setPrintSheet] = useState<LabelSpec[] | null>(null);
 
+  const [imageFile, setImageFile] = useState<File | null>(null);
+  const [imagePreview, setImagePreview] = useState<string | undefined>(undefined);
+  const [importBusy, setImportBusy] = useState(false);
+  const [importMsg, setImportMsg] = useState('');
+
   const load = useCallback(async () => {
     setError('');
     try {
@@ -106,6 +125,39 @@ export default function Items() {
     await downloadXlsx(`items-${new Date().toISOString().slice(0, 10)}.xlsx`, t('items.manageTitle'), rows);
   }
 
+  /** Bulk-adds items from an uploaded Excel/CSV file (same column order the export writes). Each
+   * row is created one at a time via the already-validated createProduct API, so a bad row (e.g. a
+   * repeated barcode) is simply skipped rather than aborting the whole import. */
+  async function importExcel(file: File) {
+    setImportMsg('');
+    setError('');
+    setImportBusy(true);
+    try {
+      const buf = await file.arrayBuffer();
+      const XLSX = await import('xlsx');
+      const book = XLSX.read(buf, { type: 'array' });
+      const sheet = book.Sheets[book.SheetNames[0]];
+      const rows = XLSX.utils.sheet_to_json<(string | number)[]>(sheet, { header: 1, blankrows: false });
+      const { products, skipped } = parseImportRows(rows);
+      let created = 0;
+      let failed = skipped;
+      for (const input of products) {
+        try {
+          await core.catalog.createProduct(input);
+          created++;
+        } catch {
+          failed++;
+        }
+      }
+      await syncNow();
+      setImportMsg(fill(t('items.importDone'), { created, skipped: failed }));
+    } catch (e) {
+      setError(errorText(e, lang));
+    } finally {
+      setImportBusy(false);
+    }
+  }
+
   function openLabelPicker() {
     setLabelQty({});
     setLabelPicker(true);
@@ -140,6 +192,8 @@ export default function Items() {
   function openNew() {
     setDraft({ ...BLANK_DRAFT, unit: 'pc' });
     setFormError('');
+    setImageFile(null);
+    setImagePreview(undefined);
     setEditing('new');
   }
 
@@ -156,7 +210,15 @@ export default function Items() {
       limitPeriod: p.purchaseLimit?.period ?? 'PER_ORDER',
     });
     setFormError('');
+    setImageFile(null);
+    setImagePreview(core.catalog.imageUrl(p.id));
     setEditing(p);
+  }
+
+  function pickImage(file: File | undefined) {
+    if (!file) return;
+    setImageFile(file);
+    setImagePreview(URL.createObjectURL(file));
   }
 
   async function save() {
@@ -179,9 +241,10 @@ export default function Items() {
     setBusy(true);
     setFormError('');
     try {
+      let productId: string;
       if (editing === 'new') {
         const openingStock = draft.openingStock.trim() ? Number(draft.openingStock) : undefined;
-        await core.catalog.createProduct({
+        const made = await core.catalog.createProduct({
           name: draft.name.trim(),
           ...(draft.barcode.trim() && { barcode: draft.barcode.trim() }),
           unit: draft.unit.trim() || 'pc',
@@ -190,6 +253,7 @@ export default function Items() {
           ...(openingStock !== undefined && { openingStock }),
           ...(purchaseLimit && { purchaseLimit }),
         });
+        productId = made.id;
       } else if (editing) {
         await core.catalog.updateProduct(editing.id, {
           name: draft.name.trim(),
@@ -202,6 +266,13 @@ export default function Items() {
           ? editing.purchaseLimit?.quantity !== purchaseLimit.quantity || editing.purchaseLimit?.period !== purchaseLimit.period
           : hadLimit;
         if (limitChanged) await core.catalog.setPurchaseLimit(editing.id, purchaseLimit ?? null);
+        productId = editing.id;
+      } else {
+        productId = '';
+      }
+      if (imageFile && productId) {
+        const picture = await fileToPicture(imageFile);
+        await core.catalog.setImage(productId, picture);
       }
       setEditing(null);
     } catch (e) {
@@ -232,6 +303,22 @@ export default function Items() {
         <div className="items-main">
           <div className="search-row" style={{ justifyContent: 'space-between' }}>
             <input placeholder={t('common.itemSearchPlaceholder')} value={text} onChange={(e) => setText(e.target.value)} />
+            {canManage ? (
+              <label className="btn btn-secondary" style={{ cursor: 'pointer' }}>
+                {importBusy ? t('common.wait') : t('items.importButton')}
+                <input
+                  type="file"
+                  accept=".xlsx,.xls,.csv"
+                  style={{ display: 'none' }}
+                  disabled={importBusy}
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = '';
+                    if (file) void importExcel(file);
+                  }}
+                />
+              </label>
+            ) : null}
             <button className="btn btn-secondary" disabled={items.length === 0} onClick={() => void exportExcel()}>
               {t('items.exportButton')}
             </button>
@@ -239,6 +326,7 @@ export default function Items() {
               {t('items.labelsButton')}
             </button>
           </div>
+          {importMsg ? <div className="msg msg-ok">{importMsg}</div> : null}
           {error ? <div className="msg msg-danger">{error}</div> : null}
 
           {labelPicker ? (
@@ -270,6 +358,16 @@ export default function Items() {
             <div className="card">
               <h2>{editing === 'new' ? t('items.addModalTitle') : t('items.editModalTitle')}</h2>
               <div className="field"><label>{t('common.name')}</label><input value={draft.name} onChange={(e) => setDraft((d) => ({ ...d, name: e.target.value }))} style={{ width: '100%' }} autoFocus /></div>
+              <div className="field">
+                <label>{t('items.photoLabel')}</label>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  {imagePreview ? <img src={imagePreview} alt="" style={{ width: 52, height: 52, borderRadius: 10, objectFit: 'cover' }} /> : null}
+                  <label className="btn btn-secondary" style={{ cursor: 'pointer' }}>
+                    {t('items.photoTakeButton')}
+                    <input type="file" accept="image/*" capture="environment" style={{ display: 'none' }} onChange={(e) => pickImage(e.target.files?.[0])} />
+                  </label>
+                </div>
+              </div>
               <div className="field"><label>{t('items.barcode')}</label><input value={draft.barcode} onChange={(e) => setDraft((d) => ({ ...d, barcode: e.target.value }))} style={{ width: '100%' }} /></div>
               {editing === 'new' ? <div className="field"><label>{t('items.unit')}</label><input value={draft.unit} onChange={(e) => setDraft((d) => ({ ...d, unit: e.target.value }))} style={{ width: '100%' }} /></div> : null}
               <div className="field"><label>{t('items.costRate')}</label><input value={draft.costPrice} onChange={(e) => setDraft((d) => ({ ...d, costPrice: e.target.value }))} inputMode="decimal" style={{ width: '100%' }} /></div>

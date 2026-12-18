@@ -1008,8 +1008,14 @@ label {
     padding: 13px 14px;
   }
 
+  /* Wide tables (Reports, Orders, Suppliers, Customers, Returns, Activity Log) would otherwise
+     force the whole page to scroll sideways on a phone -- scope the scroll to the table itself.
+     thead/tbody/tr/td keep their normal table display, so the grid itself is unchanged. */
   table {
     font-size: 13.5px;
+    display: block;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
   }
 
   .login-card {

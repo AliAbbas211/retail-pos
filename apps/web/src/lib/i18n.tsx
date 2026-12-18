@@ -155,6 +155,10 @@ export const STRINGS: Dictionary = {
   'activity.loading': { ur: 'Activity la rahe hain...', en: 'Loading activity...' },
 
   'items.exportButton': { ur: 'Excel mein nikalein', en: 'Export to Excel' },
+  'items.importButton': { ur: 'Excel se Import Karein', en: 'Import from Excel' },
+  'items.importDone': { ur: '{created} items add ho gaye, {skipped} skip huay.', en: '{created} items added, {skipped} skipped.' },
+  'items.photoLabel': { ur: 'Tasveer', en: 'Photo' },
+  'items.photoTakeButton': { ur: 'Tasveer Lein / Upload Karein', en: 'Take / Upload Photo' },
   'items.labelsButton': { ur: 'Barcode Labels Print Karein', en: 'Print Barcode Labels' },
   'items.labelsPickerTitle': { ur: 'Kitne label print karne hain?', en: 'How many labels for each item?' },
   'items.labelsNoBarcode': { ur: 'barcode nahi hai', en: 'no barcode' },
