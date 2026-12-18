@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { cartReducer, emptyCart, toQuoteInput } from '@retail-pos/pos-kit';
 import { buildCore } from '../src/lib/app';
-import { quickSaleProductInput } from '../src/lib/quick-sale';
+import { isQuickSaleProduct, quickSaleProductInput } from '../src/lib/quick-sale';
 
 describe('quickSaleProductInput', () => {
   it('turns a typed Rs amount into a one-off product priced at exactly that amount', () => {
@@ -39,5 +39,14 @@ describe('Quick Rs item in the cart (Sale.tsx data flow)', () => {
 
     expect(quote.netTotal).toBe(25000);
     expect(quote.lines[0]?.discount).toBeUndefined();
+  });
+});
+
+describe('isQuickSaleProduct', () => {
+  it('matches only the exact name Quick Rs creates products under', () => {
+    expect(isQuickSaleProduct('Quick Sale')).toBe(true);
+    expect(isQuickSaleProduct('Lays Chips')).toBe(false);
+    expect(isQuickSaleProduct('Quick Sale Item')).toBe(false);
+    expect(isQuickSaleProduct('')).toBe(false);
   });
 });

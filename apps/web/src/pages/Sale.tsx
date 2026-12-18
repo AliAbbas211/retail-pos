@@ -7,7 +7,7 @@ import { errorText } from '../lib/errors';
 import { holdBill, listHeldBills, removeHeldBill, type HeldBill } from '../lib/held-bills';
 import { Icon } from '../lib/icons';
 import { useLang } from '../lib/i18n';
-import { quickSaleProductInput } from '../lib/quick-sale';
+import { isQuickSaleProduct, quickSaleProductInput } from '../lib/quick-sale';
 import { printUsbEscPos, usbPrintingSupported } from '../lib/webusb-print';
 
 /** Same order/keys as the customer app's category chips (apps/pos/src/lib/customer/strings.ts),
@@ -107,12 +107,18 @@ export default function Sale() {
   const [quickRs, setQuickRs] = useState('');
   const [quickBusy, setQuickBusy] = useState(false);
 
-  const results = useMemo(() => (search.trim() ? core.cache.search(search) : []), [core, search, version]);
+  const results = useMemo(
+    () => (search.trim() ? core.cache.search(search).filter((p) => !isQuickSaleProduct(p.name)) : []),
+    [core, search, version],
+  );
 
   // The Snap Retail-style category browser: the screen opens on a grid of category tiles (the "home"
   // view); tapping one drills into that category's products; tapping a product tile adds it to the cart.
   // All of this is skipped while the cashier is actively searching/scanning (see `results` above).
-  const allProducts = useMemo(() => core.cache.products(), [core, version]);
+  // Quick Rs leaves behind a one-off "Quick Sale" product (see quick-sale.ts) -- it's a receipt line,
+  // not a real catalog item, so it's kept out of browsing/search here (the cart line that was already
+  // added for it is untouched).
+  const allProducts = useMemo(() => core.cache.products().filter((p) => !isQuickSaleProduct(p.name)), [core, version]);
   const categoryCounts = useMemo(() => {
     const counts = new Map<IconKey, number>();
     for (const p of allProducts) {

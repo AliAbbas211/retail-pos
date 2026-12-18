@@ -8,6 +8,7 @@ import { errorText } from '../lib/errors';
 import { Icon } from '../lib/icons';
 import { fill, useLang } from '../lib/i18n';
 import { parseImportRows } from '../lib/import-items';
+import { isQuickSaleProduct } from '../lib/quick-sale';
 
 /** Reads a selected photo as base64 (no `data:` prefix), the shape core.catalog.setImage wants. */
 function fileToPicture(file: File): Promise<{ mime: string; base64: string }> {
@@ -101,7 +102,9 @@ export default function Items() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const allProducts = useMemo(() => core.cache.products(), [core, version]);
+  // Quick Rs sales each leave behind a one-off "Quick Sale" product (see quick-sale.ts) -- it's a
+  // receipt line, not real stock to manage, so it's kept out of the manage-items grid entirely.
+  const allProducts = useMemo(() => core.cache.products().filter((p) => !isQuickSaleProduct(p.name)), [core, version]);
   const categoryCounts = useMemo(() => {
     const counts = new Map<IconKey, number>();
     for (const p of allProducts) {
@@ -112,7 +115,7 @@ export default function Items() {
   }, [allProducts]);
 
   const items = useMemo(() => {
-    const base = text.trim() ? core.cache.search(text) : view === 'all' ? allProducts : allProducts.filter((p) => categoryIconKey(p.name) === view);
+    const base = text.trim() ? core.cache.search(text).filter((p) => !isQuickSaleProduct(p.name)) : view === 'all' ? allProducts : allProducts.filter((p) => categoryIconKey(p.name) === view);
     return base;
   }, [core, text, view, allProducts, version]);
 
