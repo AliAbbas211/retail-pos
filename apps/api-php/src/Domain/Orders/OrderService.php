@@ -11,6 +11,7 @@ use App\Db\UniqueViolation;
 use App\Domain\Customers\CustomerRepository;
 use App\Domain\DomainError;
 use App\Domain\Products\ProductRepository;
+use App\Domain\Push\PushService;
 use App\Domain\Sales\SalesService;
 use App\Support\Iso;
 use App\Support\Uuid;
@@ -35,13 +36,16 @@ final class OrderService
         private readonly ProductRepository $products,
         private readonly CustomerRepository $customers,
         private readonly ?SalesService $sales = null,
+        /** Pushes a notice to the customer's phone when staff move the order along. Optional so
+         * plain order-flow tests don't need to wire a sender; always provided by the real app. */
+        private readonly ?PushService $push = null,
     ) {
     }
 
     /** @param \Closure(): \DateTimeImmutable $now */
-    public static function create(Database $db, \Closure $now, ?SalesService $sales = null): self
+    public static function create(Database $db, \Closure $now, ?SalesService $sales = null, ?PushService $push = null): self
     {
-        return new self($db, $now, new OrderRepository($db), new ProductRepository($db), new CustomerRepository($db), $sales);
+        return new self($db, $now, new OrderRepository($db), new ProductRepository($db), new CustomerRepository($db), $sales, $push);
     }
 
     /**
@@ -107,6 +111,9 @@ final class OrderService
         $updated['status'] = $to;
         $updated['updatedAt'] = Iso::fromDate(($this->now)());
         $this->repo->updateOrder($updated);
+        // After the write commits, not inside a transaction -- a push is a side effect of the
+        // status change, never part of its atomicity guarantee (see PushService::notifyOrderStatus).
+        $this->push?->notifyOrderStatus($branchId, $updated);
         return $updated;
     }
 
@@ -125,7 +132,7 @@ final class OrderService
     {
         $sales = $this->sales ?? throw new DomainError('NOT_FOUND'); // wiring mistake, not a real user-facing case
 
-        return $this->db->transaction(function () use ($branchId, $staff, $id, $payment, $sales) {
+        $result = $this->db->transaction(function () use ($branchId, $staff, $id, $payment, $sales) {
             $order = $this->repo->findOrder($branchId, $id) ?? throw new DomainError('NOT_FOUND');
             if (!Order::canTransition($order['status'], 'COMPLETED')) {
                 throw new DomainError('TRANSITION_INVALID', [$order['status'] . '->COMPLETED']);
@@ -155,6 +162,8 @@ final class OrderService
 
             return ['order' => $updated, 'sale' => $result['sale']];
         });
+        $this->push?->notifyOrderStatus($branchId, $result['order']);
+        return $result;
     }
 
     /** @param array<string, mixed> $input */

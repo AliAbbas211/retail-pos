@@ -12,6 +12,10 @@ use App\Domain\Customers\CustomerService;
 use App\Domain\DomainError;
 use App\Domain\Orders\OrderService;
 use App\Domain\Products\ProductService;
+use App\Domain\Push\ExpoPushSender;
+use App\Domain\Push\PushSender;
+use App\Domain\Push\PushService;
+use App\Domain\Push\PushTokenRepository;
 use App\Domain\Purchasing\PurchasingService;
 use App\Domain\Reports\ReportsService;
 use App\Domain\Sales\ReturnsService;
@@ -81,6 +85,7 @@ final class App
     private readonly SyncService $sync;
     private readonly OrderService $orders;
     private readonly CustomerAuthService $customerAuth;
+    private readonly PushService $push;
     /** @var \Closure(): \DateTimeImmutable */
     private readonly \Closure $now;
 
@@ -97,6 +102,9 @@ final class App
         ?\Closure $now = null,
         private readonly ?\Closure $onError = null,
         private readonly ?string $errorLog = null,
+        /** Actually delivers push notifications; defaults to the real Expo sender so production
+         * (public/index.php, which doesn't pass this) needs no wiring. Tests pass a fake. */
+        ?PushSender $pushSender = null,
     ) {
         $this->now = $now ?? static fn () => new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
         $this->auth = new AuthService($db, $this->now);
@@ -109,7 +117,8 @@ final class App
         $this->cashbook = CashbookService::create($db, $this->now);
         $this->reports = ReportsService::create($db, $this->now);
         $this->sync = new SyncService($db, $this->now, $this->products, $this->customers, $this->sales, $this->returns, $this->cashbook, $this->settings, new SaleRepository($db), new JournalRepository($db));
-        $this->orders = OrderService::create($db, $this->now, $this->sales);
+        $this->push = new PushService(new PushTokenRepository($db), $pushSender ?? new ExpoPushSender(), $this->now);
+        $this->orders = OrderService::create($db, $this->now, $this->sales, $this->push);
         $this->customerAuth = new CustomerAuthService($db, $this->now);
         $this->router = new Router();
         $this->routes();
@@ -452,6 +461,13 @@ final class App
         }, Schemas::customerLogin());
 
         $this->route('GET', '/customer-auth/me', 'customer', fn ($r, $p, $s, $b, $c) => $c);
+
+        // The customer app calls this once it has an Expo push token (after login / on app start),
+        // so staff accepting/readying/completing/rejecting this customer's orders can reach their phone.
+        $this->route('POST', '/customer/push-token', 'customer', function ($r, $p, $s, $b, $c) {
+            $this->push->registerToken($c['branchId'], $c['customerId'], $b['token'], $b['platform']);
+            return new Response(204, null);
+        }, Schemas::pushToken());
 
         // ---------------------------------------------------------------- customer app: catalog (read-only, no cost/profit, no exact stock count)
         $this->route('GET', '/catalog', 'customer', function ($r, $p, $s, $b, $c) {

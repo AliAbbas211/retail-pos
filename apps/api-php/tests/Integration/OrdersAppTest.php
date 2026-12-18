@@ -10,6 +10,7 @@ use App\Domain\Products\ProductService;
 use App\Http\App;
 use App\Http\Request;
 use PHPUnit\Framework\TestCase;
+use Tests\Support\FakePushSender;
 use Tests\Support\TestDatabase;
 
 /**
@@ -34,10 +35,18 @@ final class OrdersAppTest extends TestCase
         $this->app = new App(self::$db, self::SECRET, 12);
     }
 
-    private function call(string $method, string $path, mixed $body = null, array $headers = [], array $query = []): array
+    private function call(string $method, string $path, mixed $body = null, array $headers = [], array $query = [], ?App $app = null): array
     {
-        $res = $this->app->handle(new Request($method, $path, $headers, $query, $body === null ? '' : json_encode($body)));
+        $res = ($app ?? $this->app)->handle(new Request($method, $path, $headers, $query, $body === null ? '' : json_encode($body)));
         return [$res->status, json_decode($res->json(), true)];
+    }
+
+    /** A second App instance over the same database, wired with a FakePushSender so a test can
+     * assert on what push would have been sent. */
+    private function appWithPush(): array
+    {
+        $sender = new FakePushSender();
+        return [new App(self::$db, self::SECRET, 12, fn () => $this->now(), pushSender: $sender), $sender];
     }
 
     private function now(): \DateTimeImmutable
@@ -325,5 +334,55 @@ final class OrdersAppTest extends TestCase
         [$status, $err] = $this->call('POST', '/orders', ['clientId' => 'cli-limit', 'items' => [['productId' => $productId, 'quantity' => 6]]], $c);
         $this->assertSame(422, $status);
         $this->assertSame('PURCHASE_LIMIT_EXCEEDED', $err['error']);
+    }
+
+    public function testPushTokenRouteRegistersADeviceAndRequiresACustomerToken(): void
+    {
+        $c = $this->customer('b1', '0300-23');
+        [$status] = $this->call('POST', '/customer/push-token', ['token' => 'ExponentPushToken[abc]', 'platform' => 'android'], $c);
+        $this->assertSame(204, $status);
+
+        [$bad1] = $this->call('POST', '/customer/push-token', ['platform' => 'android'], $c);
+        $this->assertSame(400, $bad1);
+        [$bad2] = $this->call('POST', '/customer/push-token', ['token' => 'x', 'platform' => 'desktop'], $c);
+        $this->assertSame(400, $bad2);
+
+        [$unauth] = $this->call('POST', '/customer/push-token', ['token' => 'x', 'platform' => 'android']);
+        $this->assertSame(401, $unauth);
+    }
+
+    public function testStaffAcceptingAnOrderPushesTheCustomersRegisteredDevice(): void
+    {
+        [$app, $sender] = $this->appWithPush();
+        $productId = $this->product('b1');
+        $c = $this->customer('b1', '0300-24');
+        $this->call('POST', '/customer/push-token', ['token' => 'tok-1', 'platform' => 'android'], $c, app: $app);
+        [, $order] = $this->call('POST', '/orders', ['clientId' => 'cli-push-1', 'items' => [['productId' => $productId, 'quantity' => 1]]], $c, app: $app);
+        $this->assertCount(0, $sender->sent); // placing the order itself (PENDING) is not pushed
+
+        $mgr = $this->manager('b1');
+        $this->call('PATCH', '/staff/orders/' . $order['id'] . '/status', ['status' => 'ACCEPTED'], $mgr, app: $app);
+        $this->assertCount(1, $sender->sent);
+        $this->assertSame(['tok-1'], $sender->sent[0]['tokens']);
+        $this->assertSame(['orderId' => $order['id']], $sender->sent[0]['data']);
+
+        $this->call('PATCH', '/staff/orders/' . $order['id'] . '/status', ['status' => 'READY'], $mgr, app: $app);
+        $this->assertCount(2, $sender->sent);
+    }
+
+    public function testCompletingAnOrderAlsoPushesAndANewCustomerWithNoTokenIsNotPushed(): void
+    {
+        [$app, $sender] = $this->appWithPush();
+        $productId = $this->product('b1', 10000);
+        $c = $this->customer('b1', '0300-25'); // no push token registered
+        [, $order] = $this->call('POST', '/orders', ['clientId' => 'cli-push-2', 'items' => [['productId' => $productId, 'quantity' => 1]]], $c, app: $app);
+        $mgr = $this->manager('b1');
+        $this->call('PATCH', '/staff/orders/' . $order['id'] . '/status', ['status' => 'ACCEPTED'], $mgr, app: $app);
+        $this->assertCount(0, $sender->sent); // no device registered -- silently skipped, no error
+
+        $this->call('PATCH', '/staff/orders/' . $order['id'] . '/status', ['status' => 'READY'], $mgr, app: $app);
+        [$status] = $this->call('POST', '/staff/orders/' . $order['id'] . '/complete', ['payments' => [['method' => 'CASH', 'amount' => 10000]]], $mgr, app: $app);
+        $this->assertSame(200, $status);
+        $this->assertCount(0, $sender->sent);
     }
 }

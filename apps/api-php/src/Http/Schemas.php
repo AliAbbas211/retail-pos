@@ -98,6 +98,19 @@ final class Schemas
     }
 
     /** @return array<string, mixed> */
+    public static function pushToken(): array
+    {
+        return [
+            'type' => 'object',
+            'required' => ['token', 'platform'],
+            'properties' => [
+                'token' => ['type' => 'string', 'minLength' => 1],
+                'platform' => ['type' => 'string', 'enum' => ['ios', 'android', 'web']],
+            ],
+        ];
+    }
+
+    /** @return array<string, mixed> */
     public static function order(): array
     {
         $num = ['type' => 'number'];
