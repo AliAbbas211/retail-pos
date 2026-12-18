@@ -93,6 +93,11 @@ export const STRINGS: Dictionary = {
   'orders.reorder': { ur: 'Dobara Order Karein', en: 'Re-order' },
   'orders.cancelConfirm': { ur: 'Kya aap ye order cancel karna chahte hain?', en: 'Cancel this order?' },
   'orders.placedOn': { ur: '{date} ko order diya', en: 'Placed on {date}' },
+  'orders.step.placed': { ur: 'Order Diya', en: 'Placed' },
+  'orders.step.accepted': { ur: 'Qubool Ho Gaya', en: 'Accepted' },
+  'orders.step.ready': { ur: 'Taiyaar Hai', en: 'Ready' },
+  'orders.step.completed': { ur: 'Mukammal', en: 'Completed' },
+  'orders.etaBanner': { ur: 'Aam tor par 15–20 minute mein taiyaar ho jata hai', en: 'Usually ready in 15–20 minutes' },
 
   // ---- account ----
   'account.phone': { ur: 'Phone', en: 'Phone' },

@@ -1,7 +1,8 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { ActivityIndicator, Alert, ScrollView, Text, View } from 'react-native';
 import { formatRs } from '@retail-pos/core';
+import { OrderProgressTracker } from '../../../components/customer/OrderProgressTracker';
 import { Button, Message, Pill, s } from '../../../components/ui';
 import type { OrderView } from '../../../lib/customer/api';
 import { useCustomerApp } from '../../../lib/customer/app-state';
@@ -19,6 +20,8 @@ const STATUS_TONE: Record<OrderView['status'], 'neutral' | 'ok' | 'warn' | 'dang
 };
 
 const CANCELLABLE: ReadonlyArray<OrderView['status']> = ['PENDING', 'ACCEPTED', 'READY'];
+/** No point polling once the order has left the happy path -- staff won't move it again. */
+const TERMINAL: ReadonlyArray<OrderView['status']> = ['COMPLETED', 'REJECTED', 'CANCELLED'];
 
 export default function OrderDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -36,6 +39,15 @@ export default function OrderDetail() {
   }, [core, id, lang]);
 
   useFocusEffect(load);
+
+  // While staff may still be acting on it, quietly re-check every 12s so the tracker above moves
+  // on its own -- no GPS or live location, just the shop's own workflow status refreshed often
+  // enough to feel live. Stops once the order reaches a terminal status (nothing left to change).
+  useEffect(() => {
+    if (!order || TERMINAL.includes(order.status)) return;
+    const timer = setInterval(load, 12000);
+    return () => clearInterval(timer);
+  }, [order, load]);
 
   async function cancel() {
     setBusy(true);
@@ -79,6 +91,16 @@ export default function OrderDetail() {
         <Pill tone={STATUS_TONE[order.status]} text={t(`orders.status.${order.status}`)} />
       </View>
       <Text style={[type.small, { marginBottom: space.lg }]}>{fill(t('orders.placedOn'), { date: new Date(order.createdAt).toLocaleString() })}</Text>
+
+      <OrderProgressTracker
+        status={order.status}
+        labels={{ PLACED: t('orders.step.placed'), ACCEPTED: t('orders.step.accepted'), READY: t('orders.step.ready'), COMPLETED: t('orders.step.completed') }}
+      />
+      {order.status === 'PENDING' || order.status === 'ACCEPTED' ? (
+        <View style={{ backgroundColor: colors.greenSoft, borderRadius: 12, padding: space.sm, marginBottom: space.lg }}>
+          <Text style={[type.small, { color: colors.text }]}>{t('orders.etaBanner')}</Text>
+        </View>
+      ) : null}
 
       <View style={{ backgroundColor: colors.card, borderRadius: 14, borderWidth: 1, borderColor: colors.line, padding: space.lg, marginBottom: space.lg }}>
         {order.lines.map((line, i) => (
