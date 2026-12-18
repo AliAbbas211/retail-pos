@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { categoryIconKey, formatRs, stockStatus, swatchFor, toCsv, type IconKey, type Paisa } from '@retail-pos/core';
 import type { ProductSnapshot } from '@retail-pos/sync-client';
 import { useApp } from '../lib/app';
+import { BarcodeTag, expandLabels, type LabelSpec } from '../lib/barcode-labels';
 import { downloadCsv } from '../lib/download';
 import { errorText } from '../lib/errors';
 import { Icon } from '../lib/icons';
@@ -63,6 +64,10 @@ export default function Items() {
   const [formError, setFormError] = useState('');
   const [busy, setBusy] = useState(false);
 
+  const [labelPicker, setLabelPicker] = useState(false);
+  const [labelQty, setLabelQty] = useState<Record<string, string>>({});
+  const [printSheet, setPrintSheet] = useState<LabelSpec[] | null>(null);
+
   const load = useCallback(async () => {
     setError('');
     try {
@@ -99,6 +104,37 @@ export default function Items() {
       ...items.map((p) => [p.name, p.barcode ?? '', p.unit, p.onHand, rupees(p.costPrice), (p.salePrice / 100).toFixed(2)]),
     ];
     downloadCsv(`items-${new Date().toISOString().slice(0, 10)}.csv`, toCsv(rows));
+  }
+
+  function openLabelPicker() {
+    setLabelQty({});
+    setLabelPicker(true);
+  }
+
+  function printLabels() {
+    const specs: LabelSpec[] = items
+      .filter((p) => p.barcode)
+      .map((p) => ({ id: p.id, name: p.name, barcode: p.barcode as string, price: p.salePrice, qty: Number(labelQty[p.id] ?? '0') }));
+    const sheet = expandLabels(specs);
+    if (sheet.length === 0) return;
+    setLabelPicker(false);
+    setPrintSheet(sheet);
+  }
+
+  if (printSheet) {
+    return (
+      <div>
+        <div className="no-print" style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
+          <button className="btn btn-primary" onClick={() => window.print()}>{t('items.labelsPrintButton')}</button>
+          <button className="btn btn-secondary" onClick={() => setPrintSheet(null)}>{t('common.cancel')}</button>
+        </div>
+        <div className="label-sheet">
+          {printSheet.map((l, i) => (
+            <BarcodeTag key={`${l.id}-${i}`} name={l.name} barcode={l.barcode} price={l.price} />
+          ))}
+        </div>
+      </div>
+    );
   }
 
   function openNew() {
@@ -199,8 +235,36 @@ export default function Items() {
             <button className="btn btn-secondary" disabled={items.length === 0} onClick={exportCsv}>
               {t('items.exportButton')}
             </button>
+            <button className="btn btn-secondary" disabled={items.length === 0} onClick={openLabelPicker}>
+              {t('items.labelsButton')}
+            </button>
           </div>
           {error ? <div className="msg msg-danger">{error}</div> : null}
+
+          {labelPicker ? (
+            <div className="card">
+              <h2>{t('items.labelsPickerTitle')}</h2>
+              <div style={{ maxHeight: 320, overflowY: 'auto' }}>
+                {items.map((p) => (
+                  <div className="row" key={p.id} style={{ opacity: p.barcode ? 1 : 0.5 }}>
+                    <span>{p.name}{!p.barcode ? ` (${t('items.labelsNoBarcode')})` : ''}</span>
+                    <input
+                      value={labelQty[p.id] ?? ''}
+                      onChange={(e) => setLabelQty((q) => ({ ...q, [p.id]: e.target.value }))}
+                      disabled={!p.barcode}
+                      inputMode="numeric"
+                      placeholder="0"
+                      style={{ width: 60 }}
+                    />
+                  </div>
+                ))}
+              </div>
+              <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
+                <button className="btn btn-primary" onClick={printLabels}>{t('items.labelsPrintButton')}</button>
+                <button className="btn btn-secondary" onClick={() => setLabelPicker(false)}>{t('common.cancel')}</button>
+              </div>
+            </div>
+          ) : null}
 
           {editing ? (
             <div className="card">

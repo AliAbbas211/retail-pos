@@ -831,6 +831,56 @@ label {
     margin: 0 !important;
     padding: 0 !important;
   }
+  .label-sheet,
+  .label-sheet * {
+    visibility: visible;
+  }
+  .label-sheet {
+    position: absolute;
+    top: 0;
+    left: 0;
+  }
+}
+
+/* ---- Barcode label sheet: a grid of sticker-sized tags (price gun / label-roll printer paper),
+   each with the item name, its barcode, and the sale price. Shown on screen only while printing;
+   .label-sheet is hidden the rest of the time via inline display:none. ---- */
+.label-sheet {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 2mm;
+  padding: 4mm;
+}
+
+.label-tag {
+  width: 63.5mm;
+  height: 38.1mm;
+  border: 1px dashed #ccc;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  page-break-inside: avoid;
+}
+
+.label-tag-name {
+  font-size: 11px;
+  font-weight: 700;
+  text-align: center;
+  max-width: 95%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.label-tag-price {
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.label-tag canvas {
+  max-width: 100%;
 }
 
 /* ---- Mobile nav (bottom tab bar) + mobile-only logout icon: hidden on desktop ---- */

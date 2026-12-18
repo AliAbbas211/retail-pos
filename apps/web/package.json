@@ -15,6 +15,7 @@
     "@retail-pos/core": "*",
     "@retail-pos/pos-kit": "*",
     "@retail-pos/sync-client": "*",
+    "jsbarcode": "^3.12.3",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
     "react-router-dom": "^6.28.0"
