@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { categoryIconKey, formatRs, stockStatus, swatchFor, toCsv, type IconKey, type Paisa } from '@retail-pos/core';
+import { categoryIconKey, formatRs, stockStatus, swatchFor, type IconKey, type Paisa } from '@retail-pos/core';
 import type { ProductSnapshot } from '@retail-pos/sync-client';
 import { useApp } from '../lib/app';
 import { BarcodeTag, expandLabels, type LabelSpec } from '../lib/barcode-labels';
-import { downloadCsv } from '../lib/download';
+import { downloadXlsx } from '../lib/download';
 import { errorText } from '../lib/errors';
 import { Icon } from '../lib/icons';
 import { useLang } from '../lib/i18n';
@@ -97,13 +97,13 @@ export default function Items() {
     return base;
   }, [core, text, view, allProducts, version]);
 
-  function exportCsv() {
+  async function exportExcel() {
     if (items.length === 0) return;
-    const rows = [
+    const rows: (string | number)[][] = [
       [t('items.csv.name'), t('items.csv.barcode'), t('items.csv.unit'), t('items.csv.stock'), t('items.csv.costRate'), t('items.csv.saleRate')],
-      ...items.map((p) => [p.name, p.barcode ?? '', p.unit, p.onHand, rupees(p.costPrice), (p.salePrice / 100).toFixed(2)]),
+      ...items.map((p) => [p.name, p.barcode ?? '', p.unit, p.onHand, Number(rupees(p.costPrice)) || 0, p.salePrice / 100]),
     ];
-    downloadCsv(`items-${new Date().toISOString().slice(0, 10)}.csv`, toCsv(rows));
+    await downloadXlsx(`items-${new Date().toISOString().slice(0, 10)}.xlsx`, t('items.manageTitle'), rows);
   }
 
   function openLabelPicker() {
@@ -232,7 +232,7 @@ export default function Items() {
         <div className="items-main">
           <div className="search-row" style={{ justifyContent: 'space-between' }}>
             <input placeholder={t('common.itemSearchPlaceholder')} value={text} onChange={(e) => setText(e.target.value)} />
-            <button className="btn btn-secondary" disabled={items.length === 0} onClick={exportCsv}>
+            <button className="btn btn-secondary" disabled={items.length === 0} onClick={() => void exportExcel()}>
               {t('items.exportButton')}
             </button>
             <button className="btn btn-secondary" disabled={items.length === 0} onClick={openLabelPicker}>

@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { ActivityIndicator, Alert, ScrollView, Text, View } from 'react-native';
 import { formatRs } from '@retail-pos/core';
 import { Button, Message, Pill, s } from '../../../components/ui';
@@ -22,7 +22,7 @@ const CANCELLABLE: ReadonlyArray<OrderView['status']> = ['PENDING', 'ACCEPTED', 
 
 export default function OrderDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { core } = useCustomerApp();
+  const { core, dispatch } = useCustomerApp();
   const { lang, t } = useLang();
   const [order, setOrder] = useState<OrderView>();
   const [error, setError] = useState('');
@@ -56,6 +56,14 @@ export default function OrderDetail() {
     ]);
   }
 
+  /** Puts the same items back in the cart (merged with whatever's already there) and jumps
+   * straight to checkout -- a product deleted/renamed since this order just won't add. */
+  function reorder() {
+    if (!order) return;
+    for (const line of order.lines) dispatch({ type: 'add', productId: line.productId, quantity: line.quantity });
+    router.push('/cart');
+  }
+
   if (!order) {
     return (
       <View style={[s.screen, { alignItems: 'center', justifyContent: 'center' }]}>
@@ -87,6 +95,7 @@ export default function OrderDetail() {
 
       {order.note ? <Text style={[type.small, { marginBottom: space.lg }]}>{order.note}</Text> : null}
       {error ? <Message tone="danger" text={error} /> : null}
+      <Button title={t('orders.reorder')} kind="secondary" onPress={reorder} style={{ marginBottom: space.sm }} />
       {CANCELLABLE.includes(order.status) ? <Button title={busy ? t('common.wait') : t('orders.cancel')} kind="danger" onPress={confirmCancel} disabled={busy} /> : null}
     </ScrollView>
   );

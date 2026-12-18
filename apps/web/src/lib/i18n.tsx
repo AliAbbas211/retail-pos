@@ -359,6 +359,9 @@ export const STRINGS: Dictionary = {
   'errors.EMPTY_CART': { ur: 'Cart khali hai.', en: 'The cart is empty.' },
 
   'sale.searchPlaceholder': { ur: 'Item dhoondein ya add karein...', en: 'Search or add an item...' },
+  'sale.quickRsPlaceholder': { ur: 'Quick Rs', en: 'Quick Rs' },
+  'sale.quickAddButton': { ur: 'Add Karein', en: 'Add' },
+  'sale.quickItemName': { ur: 'Quick Sale', en: 'Quick Sale' },
   'sale.cartTitle': { ur: 'Bill', en: 'Bill' },
   'sale.cartEmpty': { ur: 'Upar se item dhoond kar add karein.', en: 'Search for an item above to add it.' },
   'sale.customerSearchPlaceholder': { ur: 'Naam ya phone se dhoondein (optional)', en: 'Search by name or phone (optional)' },

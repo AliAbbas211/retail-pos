@@ -7,6 +7,7 @@ import { errorText } from '../lib/errors';
 import { holdBill, listHeldBills, removeHeldBill, type HeldBill } from '../lib/held-bills';
 import { Icon } from '../lib/icons';
 import { useLang } from '../lib/i18n';
+import { quickSaleProductInput } from '../lib/quick-sale';
 import { printUsbEscPos, usbPrintingSupported } from '../lib/webusb-print';
 
 /** Same order/keys as the customer app's category chips (apps/pos/src/lib/customer/strings.ts),
@@ -103,6 +104,8 @@ export default function Sale() {
   const [printNote, setPrintNote] = useState('');
   const [heldBills, setHeldBills] = useState<HeldBill[]>(() => listHeldBills());
   const [showHeld, setShowHeld] = useState(false);
+  const [quickRs, setQuickRs] = useState('');
+  const [quickBusy, setQuickBusy] = useState(false);
 
   const results = useMemo(() => (search.trim() ? core.cache.search(search) : []), [core, search, version]);
 
@@ -135,6 +138,32 @@ export default function Sale() {
     if (hit) {
       dispatch({ type: 'add', productId: hit.id, quantity: 1 });
       setSearch('');
+    }
+  }
+
+  /**
+   * A one-off amount with no catalog entry (a service, a random item not in the system yet, a
+   * rounding adjustment). Rather than faking it with a discount on some other product -- which a
+   * cashier's discount-limit would usually block -- this creates a tiny one-time product priced at
+   * exactly the typed amount and adds it to the cart like any other item, so the rest of checkout
+   * (stock, payment, receipt) works completely normally. Needs the internet (creating a product does).
+   */
+  async function addQuickItem() {
+    const input = quickSaleProductInput(quickRs, t('sale.quickItemName'));
+    if (!input) {
+      setError(t('errors.VALIDATION_FAILED'));
+      return;
+    }
+    setQuickBusy(true);
+    setError('');
+    try {
+      const product = await core.catalog.createProduct(input);
+      dispatch({ type: 'add', productId: product.id, quantity: 1 });
+      setQuickRs('');
+    } catch (e) {
+      setError(errorText(e, lang));
+    } finally {
+      setQuickBusy(false);
     }
   }
 
@@ -333,6 +362,17 @@ export default function Sale() {
 
       <div className="search-row">
         <input placeholder={t('sale.searchPlaceholder')} value={search} onChange={(e) => setSearch(e.target.value)} onKeyDown={onSearchKeyDown} autoFocus />
+        <input
+          value={quickRs}
+          onChange={(e) => setQuickRs(e.target.value)}
+          onKeyDown={(e) => e.key === 'Enter' && void addQuickItem()}
+          placeholder={t('sale.quickRsPlaceholder')}
+          inputMode="decimal"
+          style={{ width: 110 }}
+        />
+        <button className="btn btn-secondary" disabled={quickBusy || !quickRs.trim()} onClick={() => void addQuickItem()}>
+          {quickBusy ? t('common.wait') : t('sale.quickAddButton')}
+        </button>
       </div>
 
       <div className="sale-layout">

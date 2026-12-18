@@ -3,11 +3,12 @@ import { router } from 'expo-router';
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
 import { formatRs } from '@retail-pos/core';
 import { ProductImage } from '../../components/customer/ProductImage';
-import { Button, EmptyState, Field, Ionicons, Message, s } from '../../components/ui';
+import { Button, Chip, EmptyState, Field, Ionicons, Message, s } from '../../components/ui';
 import type { CustomerProduct } from '../../lib/customer/api';
 import { useCustomerApp } from '../../lib/customer/app-state';
 import { useLang } from '../../lib/customer/i18n';
 import { errorCode, say } from '../../lib/customer/messages';
+import { buildOrderNote, type FulfillmentMethod } from '../../lib/customer/order-note';
 import { colors, fonts, space, type } from '../../theme';
 
 function newClientId(): string {
@@ -19,6 +20,7 @@ export default function Cart() {
   const { lang, t } = useLang();
   const [products, setProducts] = useState<Record<string, CustomerProduct>>({});
   const [note, setNote] = useState('');
+  const [fulfillment, setFulfillment] = useState<FulfillmentMethod>('DELIVERY');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -45,10 +47,11 @@ export default function Cart() {
     setError('');
     setBusy(true);
     try {
+      const fulfillmentLabel = t(fulfillment === 'DELIVERY' ? 'cart.delivery' : 'cart.pickup');
       const order = await core.api.placeOrder({
         clientId: newClientId(),
         items: cart.lines.map((l) => ({ productId: l.productId, quantity: l.quantity })),
-        ...(note.trim() && { note: note.trim() }),
+        note: buildOrderNote(fulfillmentLabel, note),
       });
       dispatch({ type: 'clear' });
       router.replace({ pathname: '/order/[id]', params: { id: order.id } });
@@ -90,6 +93,11 @@ export default function Cart() {
             </View>
           );
         })}
+        <Text style={[type.small, { marginTop: space.md, marginBottom: space.sm }]}>{t('cart.fulfillment')}</Text>
+        <View style={{ flexDirection: 'row', gap: space.sm, marginBottom: space.md }}>
+          <Chip title={t('cart.delivery')} active={fulfillment === 'DELIVERY'} onPress={() => setFulfillment('DELIVERY')} icon="bicycle-outline" />
+          <Chip title={t('cart.pickup')} active={fulfillment === 'PICKUP'} onPress={() => setFulfillment('PICKUP')} icon="storefront-outline" />
+        </View>
         <Field label={t('cart.noteOptional')} value={note} onChangeText={setNote} multiline style={{ minHeight: 60, textAlignVertical: 'top' }} />
       </ScrollView>
       <View style={{ padding: space.lg, borderTopWidth: 1, borderTopColor: colors.line, backgroundColor: colors.card }}>

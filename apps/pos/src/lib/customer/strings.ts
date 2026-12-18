@@ -73,6 +73,9 @@ export const STRINGS: Dictionary = {
   'cart.empty': { ur: 'Cart khali hai.', en: 'Your cart is empty.' },
   'cart.emptyHint': { ur: 'Dukaan se items chunein.', en: 'Pick some items from the shop.' },
   'cart.remove': { ur: 'Hatayein', en: 'Remove' },
+  'cart.fulfillment': { ur: 'Order kaise chahiye?', en: 'How would you like your order?' },
+  'cart.delivery': { ur: 'Delivery', en: 'Delivery' },
+  'cart.pickup': { ur: 'Pickup', en: 'Pickup' },
   'cart.noteOptional': { ur: 'Note (optional)', en: 'Note (optional)' },
   'cart.placeOrder': { ur: 'Order dein', en: 'Place order' },
   'cart.placing': { ur: 'Order bhej rahe hain...', en: 'Placing order...' },
@@ -87,6 +90,7 @@ export const STRINGS: Dictionary = {
   'orders.status.COMPLETED': { ur: 'Mukammal', en: 'Completed' },
   'orders.status.CANCELLED': { ur: 'Cancel ho gaya', en: 'Cancelled' },
   'orders.cancel': { ur: 'Order cancel karein', en: 'Cancel order' },
+  'orders.reorder': { ur: 'Dobara Order Karein', en: 'Re-order' },
   'orders.cancelConfirm': { ur: 'Kya aap ye order cancel karna chahte hain?', en: 'Cancel this order?' },
   'orders.placedOn': { ur: '{date} ko order diya', en: 'Placed on {date}' },
 
