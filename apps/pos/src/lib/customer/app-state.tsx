@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useReducer,
 import { cartReducer, emptyCart, type CartAction, type CartState } from '@retail-pos/pos-kit';
 import { MemoryStore, timedGet, timedSet, type KeyValueStore } from '@retail-pos/sync-client';
 import { Api } from './api';
+import { registerForPushNotifications } from './push-registration';
 import { CustomerSession, type CustomerAccount } from './session';
 import { customerStore } from './scoped-storage';
 
@@ -77,6 +78,13 @@ export function CustomerAppProvider({ children, fallback }: { children: ReactNod
 
   const signedIn = !!core?.session.token();
   const account = core?.session.account();
+
+  // Register this device for order-status pushes once per sign-in (not on every re-render); a
+  // fresh login after logout/account-switch re-registers so the right customer owns the token.
+  useEffect(() => {
+    if (!core || !signedIn) return;
+    void registerForPushNotifications(core.api);
+  }, [core, signedIn]);
 
   const handleAuthResult = useCallback((c: Core) => {
     setCore({ ...c });

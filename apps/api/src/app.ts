@@ -16,7 +16,7 @@ import { ReturnError, ReturnsService } from './sales/returns';
 import { SaleError, SalesService, viewSale } from './sales/service';
 import type { ReturnInput, SaleInput } from './sales/types';
 import { SettingsError, SettingsService } from './settings/service';
-import { cashEntryBody, customerLoginBody, customerPaymentBody, customerRegisterBody, orderBody, orderCompleteBody, returnBody, saleBody } from './schemas';
+import { cashEntryBody, customerLoginBody, customerPaymentBody, customerRegisterBody, orderBody, orderCompleteBody, pushTokenBody, returnBody, saleBody } from './schemas';
 import type { UnitOfWork } from './store';
 import { SyncError, SyncService } from './sync/service';
 import { productForCustomer, productForRole } from './products/privacy';
@@ -24,6 +24,8 @@ import { CustomerAuthError, CustomerAuthService } from './customer-auth/service'
 import type { CustomerAccountView } from './customer-auth/types';
 import { OrderError, OrderService } from './orders/service';
 import type { OrderInput } from './orders/types';
+import { PushService, type PushSender } from './push/service';
+import type { PushPlatform } from './push/types';
 import { corsOriginFor } from './cors';
 
 export interface AppDeps {
@@ -37,6 +39,8 @@ export interface AppDeps {
   logger?: boolean;
   /** Extra browser origins (besides the API's own) allowed to call this API, e.g. a separately-hosted admin panel. */
   allowedOrigins?: string[];
+  /** Actually delivers push notifications; a no-op in tests (and when omitted) so they don't try real network calls. */
+  pushSender?: PushSender;
 }
 
 declare module 'fastify' {
@@ -180,7 +184,8 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   const purchasing = new PurchasingService(deps.uow, now);
   const cashbook = new CashbookService(deps.uow, now);
   const reports = new ReportsService(deps.uow, now);
-  const orders = new OrderService(deps.uow, now, sales);
+  const push = new PushService(deps.uow, deps.pushSender ?? { send: async () => undefined });
+  const orders = new OrderService(deps.uow, now, sales, push);
   const customerAuth = new CustomerAuthService(deps.uow, now);
   const sync = new SyncService({ uow: deps.uow, products, customers, sales, returns, cashbook, settings, now });
 
@@ -616,6 +621,14 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   });
 
   app.get('/customer-auth/me', { preHandler: customerGuard }, async (req) => req.customer);
+
+  /** The customer app calls this once it has an Expo push token (after login / on app start), so
+   * staff accepting/readying/completing/rejecting this customer's orders can reach their phone. */
+  app.post('/customer/push-token', { preHandler: customerGuard, schema: { body: pushTokenBody } }, async (req, reply) => {
+    const body = req.body as { token: string; platform: PushPlatform };
+    await push.registerToken(req.customer.branchId, req.customer.customerId, body.token, body.platform, now);
+    return reply.code(204).send();
+  });
 
   // ---------------------------------------------------------------- customer app: catalog (read-only, no cost/profit, no exact stock count)
   app.get(

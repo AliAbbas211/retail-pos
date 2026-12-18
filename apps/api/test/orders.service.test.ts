@@ -138,6 +138,58 @@ describe('order status lifecycle', () => {
   });
 });
 
+describe('push notifications on status change', () => {
+  it('pushes the customer\'s registered devices when staff accept/ready/reject an order, not on placing it', async () => {
+    await w.push.registerToken(BRANCH, w.kamran.id, 'ExponentPushToken[device-1]', 'android', () => w.clock.now);
+    const { order } = await place([{ productId: w.tapal.id, quantity: 1 }]);
+    expect(w.sentPushes).toHaveLength(0); // PENDING (just placed) is not pushed
+
+    await w.orders.setStatus(BRANCH, order.id, 'ACCEPTED');
+    expect(w.sentPushes).toHaveLength(1);
+    expect(w.sentPushes[0]).toMatchObject({ tokens: ['ExponentPushToken[device-1]'], data: { orderId: order.id } });
+
+    await w.orders.setStatus(BRANCH, order.id, 'READY');
+    expect(w.sentPushes).toHaveLength(2);
+  });
+
+  it('pushes every device the customer has registered', async () => {
+    await w.push.registerToken(BRANCH, w.kamran.id, 'token-a', 'android', () => w.clock.now);
+    await w.push.registerToken(BRANCH, w.kamran.id, 'token-b', 'ios', () => w.clock.now);
+    const { order } = await place([{ productId: w.tapal.id, quantity: 1 }]);
+    await w.orders.setStatus(BRANCH, order.id, 'ACCEPTED');
+    expect(w.sentPushes[0]?.tokens.sort()).toEqual(['token-a', 'token-b']);
+  });
+
+  it('does not push a customer with no registered device, and does not fail the status change', async () => {
+    const { order } = await place([{ productId: w.tapal.id, quantity: 1 }]);
+    await expect(w.orders.setStatus(BRANCH, order.id, 'ACCEPTED')).resolves.toMatchObject({ status: 'ACCEPTED' });
+    expect(w.sentPushes).toHaveLength(0);
+  });
+
+  it('pushes on rejection, and on completion (hand-over)', async () => {
+    await w.push.registerToken(BRANCH, w.kamran.id, 'tok', 'android', () => w.clock.now);
+    const { order: rejected } = await place([{ productId: w.tapal.id, quantity: 1 }]);
+    await w.orders.setStatus(BRANCH, rejected.id, 'REJECTED');
+    expect(w.sentPushes).toHaveLength(1);
+
+    const { order } = await place([{ productId: w.tapal.id, quantity: 1 }]);
+    await w.orders.setStatus(BRANCH, order.id, 'ACCEPTED');
+    await w.orders.setStatus(BRANCH, order.id, 'READY');
+    await w.orders.complete(BRANCH, owner, order.id, { payments: [{ method: 'CASH', amount: rs(150) }] });
+    expect(w.sentPushes.at(-1)).toMatchObject({ title: expect.stringContaining('mukammal') });
+  });
+
+  it('re-registering the same token just updates which customer it belongs to (no duplicate pushes)', async () => {
+    const other = await w.customers.createCustomer(BRANCH, { name: 'Other Customer', phone: '0300-3333333' });
+    await w.push.registerToken(BRANCH, w.kamran.id, 'shared-device', 'android', () => w.clock.now);
+    await w.push.registerToken(BRANCH, other.id, 'shared-device', 'android', () => w.clock.now); // same phone, re-logged-in as a different customer
+
+    const { order } = await place([{ productId: w.tapal.id, quantity: 1 }]);
+    await w.orders.setStatus(BRANCH, order.id, 'ACCEPTED');
+    expect(w.sentPushes).toHaveLength(0); // the device now belongs to `other`, not kamran, who placed this order
+  });
+});
+
 describe('completing an order (hand-over + payment -> a real, stock-deducting sale)', () => {
   async function readyOrder(items: Array<{ productId: string; quantity: number }>) {
     const { order } = await place(items);

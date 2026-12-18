@@ -8,6 +8,7 @@ import {
   PgOrderRepository,
   PgProductRepository,
   PgPurchasingRepository,
+  PgPushTokenRepository,
   PgSaleRepository,
   PgSettingsRepository,
   PgUserRepository,
@@ -37,6 +38,7 @@ const reposOn = (q: Queryable): Repos => ({
   sync: new PgJournalRepository(q),
   orders: new PgOrderRepository(q),
   customerAccounts: new PgCustomerAccountRepository(q),
+  pushTokens: new PgPushTokenRepository(q),
 });
 
 export function createPgStore(connectionString: string, options: { max?: number } = {}): PgStore {

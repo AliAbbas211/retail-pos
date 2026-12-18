@@ -8,6 +8,7 @@ import { ReturnsService } from '../src/sales/returns';
 import { SalesService, type Staff } from '../src/sales/service';
 import { OrderService } from '../src/orders/service';
 import { CustomerAuthService } from '../src/customer-auth/service';
+import { PushService, type PushMessage } from '../src/push/service';
 import { createMemoryStore } from '../src/store';
 import { SyncService } from '../src/sync/service';
 import { SettingsService } from '../src/settings/service';
@@ -37,7 +38,11 @@ export async function makeWorld(start = new Date('2026-11-01T10:00:00Z')) {
   const purchasing = new PurchasingService(store.uow, now);
   const cashbook = new CashbookService(store.uow, now);
   const reports = new ReportsService(store.uow, now);
-  const orders = new OrderService(store.uow, now, sales);
+  // A fake sender that just records what would have been sent, so tests can assert on it directly
+  // instead of hitting Expo's real push API.
+  const sentPushes: Array<{ tokens: string[] } & PushMessage> = [];
+  const push = new PushService(store.uow, { send: async (tokens, message) => void sentPushes.push({ tokens, ...message }) });
+  const orders = new OrderService(store.uow, now, sales, push);
   const customerAuth = new CustomerAuthService(store.uow, now);
   const sync = new SyncService({ uow: store.uow, products, customers, sales, returns, cashbook, settings, now });
 
@@ -60,7 +65,7 @@ export async function makeWorld(start = new Date('2026-11-01T10:00:00Z')) {
   });
   const kamran = await customers.createCustomer(BRANCH, { name: 'Kamran Traders', phone: '0300-1111111' });
 
-  return { clock, products, customers, settings, sales, returns, purchasing, cashbook, reports, orders, customerAuth, sync, store, tapal, daal, pump, cheeni, ghee, kamran };
+  return { clock, products, customers, settings, sales, returns, purchasing, cashbook, reports, orders, push, sentPushes, customerAuth, sync, store, tapal, daal, pump, cheeni, ghee, kamran };
 }
 
 export const cash = (amount: number) => [{ method: 'CASH' as const, amount }];

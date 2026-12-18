@@ -10,6 +10,7 @@ import { ErrorBoundary } from '../components/ErrorBoundary';
 import { LangProvider, useLang } from '../lib/i18n';
 import { STRINGS } from '../lib/strings';
 import { CustomerAppProvider, useCustomerApp } from '../lib/customer/app-state';
+import { useOrderPushNavigation } from '../lib/customer/push-registration';
 import { colors, fonts } from '../theme';
 
 SplashScreen.preventAutoHideAsync();
@@ -25,6 +26,7 @@ const header = {
 function Routes() {
   const customerApp = useCustomerApp();
   const { t } = useLang();
+  useOrderPushNavigation();
   return (
     <Stack screenOptions={header}>
       <Stack.Protected guard={customerApp.signedIn}>

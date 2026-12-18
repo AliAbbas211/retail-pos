@@ -18,6 +18,8 @@ import type { OrderRepository } from './orders/types';
 import { InMemoryOrderRepository } from './orders/in-memory';
 import type { CustomerAccountRepository } from './customer-auth/types';
 import { InMemoryCustomerAccountRepository } from './customer-auth/in-memory';
+import type { PushTokenRepository } from './push/types';
+import { InMemoryPushTokenRepository } from './push/in-memory';
 
 /** Thrown by a repository when a UNIQUE rule is broken. `constraint` names the rule. */
 export class UniqueViolationError extends Error {
@@ -38,6 +40,7 @@ export interface Repos {
   sync: JournalRepository;
   orders: OrderRepository;
   customerAccounts: CustomerAccountRepository;
+  pushTokens: PushTokenRepository;
 }
 
 /**
@@ -66,8 +69,9 @@ export function createMemoryStore(options: { now?: () => Date } = {}): MemorySto
   const cashbook = new InMemoryCashbookRepository();
   const orders = new InMemoryOrderRepository();
   const customerAccounts = new InMemoryCustomerAccountRepository();
-  const repos: Repos = { products, users, customers, sales, settings, purchasing, cashbook, sync, orders, customerAccounts };
-  const all = [products, users, customers, sales, settings, purchasing, cashbook, sync, orders, customerAccounts];
+  const pushTokens = new InMemoryPushTokenRepository();
+  const repos: Repos = { products, users, customers, sales, settings, purchasing, cashbook, sync, orders, customerAccounts, pushTokens };
+  const all = [products, users, customers, sales, settings, purchasing, cashbook, sync, orders, customerAccounts, pushTokens];
 
   const uow: UnitOfWork = {
     async run(fn) {

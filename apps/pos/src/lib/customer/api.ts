@@ -125,4 +125,10 @@ export class Api {
   cancelOrder(id: string): Promise<OrderView> {
     return this.request('POST', `/orders/${encodeURIComponent(id)}/cancel`);
   }
+
+  /** Called once we have an Expo push token and permission, so staff moving this customer's
+   * orders along can reach their phone. A 204 with no body on success. */
+  async registerPushToken(token: string, platform: 'ios' | 'android' | 'web'): Promise<void> {
+    await this.request('POST', '/customer/push-token', { token, platform });
+  }
 }

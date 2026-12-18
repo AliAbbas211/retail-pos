@@ -10,6 +10,7 @@ import type { SettingsRepository } from '../settings/types';
 import type { JournalChange, JournalEntity, JournalRepository } from '../sync/types';
 import type { OrderLineRecord, OrderRecord, OrderRepository, OrderStatus } from '../orders/types';
 import type { CustomerAccountRecord, CustomerAccountRepository } from '../customer-auth/types';
+import type { PushTokenRecord, PushTokenRepository } from '../push/types';
 import { UniqueViolationError } from '../store';
 
 /** Anything that can run a query: a pool or a single transaction connection. */
@@ -944,5 +945,33 @@ export class PgCustomerAccountRepository implements CustomerAccountRepository {
 
   async save(a: CustomerAccountRecord): Promise<void> {
     await run(this.q, 'UPDATE customer_accounts SET failed_attempts=$2, locked_until=$3 WHERE id=$1', [a.id, a.failedAttempts, a.lockedUntil]);
+  }
+}
+
+// ---------------------------------------------------------------- push tokens (customer app device registrations)
+export class PgPushTokenRepository implements PushTokenRepository {
+  constructor(private readonly q: Queryable) {}
+
+  async upsert(rec: PushTokenRecord): Promise<void> {
+    await run(
+      this.q,
+      `INSERT INTO push_tokens (id, branch_id, customer_id, token, platform, created_at, updated_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7)
+       ON CONFLICT (token) DO UPDATE SET customer_id = $3, platform = $5, updated_at = $7`,
+      [rec.id, rec.branchId, rec.customerId, rec.token, rec.platform, rec.createdAt, rec.updatedAt],
+    );
+  }
+
+  async listByCustomer(branchId: string, customerId: string): Promise<PushTokenRecord[]> {
+    const { rows } = await run(this.q, 'SELECT * FROM push_tokens WHERE branch_id=$1 AND customer_id=$2', [branchId, customerId]);
+    return rows.map((r): PushTokenRecord => ({
+      id: r.id,
+      branchId: r.branch_id,
+      customerId: r.customer_id,
+      token: r.token,
+      platform: r.platform,
+      createdAt: iso(r.created_at),
+      updatedAt: iso(r.updated_at),
+    }));
   }
 }

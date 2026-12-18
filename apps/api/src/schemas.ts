@@ -84,6 +84,12 @@ export const customerLoginBody = {
   properties: { phone: { type: 'string' }, password: { type: 'string' } },
 };
 
+export const pushTokenBody = {
+  type: 'object',
+  required: ['token', 'platform'],
+  properties: { token: { type: 'string', minLength: 1 }, platform: { type: 'string', enum: ['ios', 'android', 'web'] } },
+};
+
 export const orderBody = {
   type: 'object',
   required: ['clientId', 'items'],

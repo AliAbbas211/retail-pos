@@ -2,6 +2,7 @@ import { buildApp } from './app';
 import { loadConfig, ConfigError } from './config';
 import { runMigrations } from './db/migrate';
 import { createPgStore } from './db/pg-store';
+import { ExpoPushSender } from './push/expo-sender';
 
 async function main(): Promise<void> {
   const config = loadConfig(process.env);
@@ -15,6 +16,7 @@ async function main(): Promise<void> {
     uow: store.uow,
     jwtSecret: config.jwtSecret,
     allowedOrigins: config.allowedOrigins,
+    pushSender: new ExpoPushSender(),
     logger: true,
     healthCheck: async () => {
       await store.pool.query('SELECT 1');

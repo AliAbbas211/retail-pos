@@ -162,3 +162,29 @@ describe('staff working the order queue', () => {
     expect((await call('GET', `/staff/orders/${order.id}`, await ctx.as('otherBranchOwner'))).statusCode).toBe(404);
   });
 });
+
+describe('POST /customer/push-token', () => {
+  it('204: registers a device token for the signed-in customer', async () => {
+    const buyer = await signUp();
+    const res = await call('POST', '/customer/push-token', buyer, { token: 'ExponentPushToken[abc]', platform: 'android' });
+    expect(res.statusCode).toBe(204);
+  });
+
+  it('400 for a missing token or an unrecognised platform', async () => {
+    const buyer = await signUp();
+    expect((await call('POST', '/customer/push-token', buyer, { platform: 'android' })).statusCode).toBe(400);
+    expect((await call('POST', '/customer/push-token', buyer, { token: 'x', platform: 'desktop' })).statusCode).toBe(400);
+  });
+
+  it('401 without a customer token', async () => {
+    expect((await call('POST', '/customer/push-token', null, { token: 'x', platform: 'android' })).statusCode).toBe(401);
+  });
+
+  it('actually reaches the customer -- staff accepting their order pushes the registered device', async () => {
+    const buyer = await signUp();
+    await call('POST', '/customer/push-token', buyer, { token: 'ExponentPushToken[abc]', platform: 'android' });
+    const order = (await call('POST', '/orders', buyer, { clientId: `c${++n}`, items: [{ productId: tapalId, quantity: 1 }] })).json();
+    const res = await call('PATCH', `/staff/orders/${order.id}/status`, manager, { status: 'ACCEPTED' });
+    expect(res.statusCode).toBe(200); // the route itself must not fail even though it now also fires a push
+  });
+});

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { calculateOrder, canTransition, dayBounds, remainingAllowance, type OrderStatus } from '@retail-pos/core';
 import type { ProductRecord } from '../products/types';
+import type { PushService } from '../push/service';
 import type { SalesService, Staff } from '../sales/service';
 import type { SaleInput, SaleRecord } from '../sales/types';
 import { UniqueViolationError, type Repos, type UnitOfWork } from '../store';
@@ -38,6 +39,9 @@ export class OrderService {
     private readonly now: () => Date,
     /** Used only by complete(), to turn a picked-up order into a real sale in the same transaction. */
     private readonly sales?: SalesService,
+    /** Pushes a notice to the customer's phone when staff move the order along. Optional so plain
+     * order-flow tests don't need to wire a sender; always provided by the real app. */
+    private readonly push?: PushService,
   ) {}
 
   /** Prices come from the server's current product list, never the app. Idempotent by `clientId`. */
@@ -81,14 +85,18 @@ export class OrderService {
   /** Staff (or the customer, for CANCELLED) moves an order through its lifecycle. COMPLETED goes
    * through complete() below instead -- it needs a payment, this doesn't. */
   async setStatus(branchId: string, id: string, to: OrderStatus): Promise<OrderRecord> {
-    return this.uow.run(async (r) => {
+    const updated = await this.uow.run(async (r) => {
       const order = await r.orders.findOrder(branchId, id);
       if (!order) throw new OrderError('NOT_FOUND');
       if (!canTransition(order.status, to)) throw new OrderError('TRANSITION_INVALID', [`${order.status}->${to}`]);
-      const updated: OrderRecord = { ...order, status: to, updatedAt: this.now().toISOString() };
-      await r.orders.updateOrder(updated);
-      return updated;
+      const u: OrderRecord = { ...order, status: to, updatedAt: this.now().toISOString() };
+      await r.orders.updateOrder(u);
+      return u;
     });
+    // After the transaction commits, not inside it -- a push is a side effect of the status change,
+    // never part of its atomicity guarantee (see PushService.notifyOrderStatus).
+    await this.push?.notifyOrderStatus(branchId, updated);
+    return updated;
   }
 
   /**
@@ -106,7 +114,7 @@ export class OrderService {
   ): Promise<{ order: OrderRecord; sale: SaleRecord }> {
     const sales = this.sales;
     if (!sales) throw new OrderError('NOT_FOUND'); // wiring mistake, not a real user-facing case
-    return this.uow.run(async (r) => {
+    const result = await this.uow.run(async (r) => {
       const order = await r.orders.findOrder(branchId, id);
       if (!order) throw new OrderError('NOT_FOUND');
       if (!canTransition(order.status, 'COMPLETED')) throw new OrderError('TRANSITION_INVALID', [`${order.status}->COMPLETED`]);
@@ -128,6 +136,8 @@ export class OrderService {
       await r.orders.updateOrder(updated);
       return { order: updated, sale };
     });
+    await this.push?.notifyOrderStatus(branchId, result.order);
+    return result;
   }
 
   private validateShape(input: OrderInput): void {
